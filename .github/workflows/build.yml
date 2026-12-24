@@ -12,6 +12,144 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Fix folder structure
+        run: |
+          set +o pipefail
+          mkdir -p clean_app/src/main/res/drawable
+          mkdir -p clean_app/src/main/res/drawable-nodpi
+          mkdir -p clean_app/src/main/res/mipmap-anydpi-v26
+          mkdir -p clean_app/src/main/res/xml
+          mkdir -p clean_app/src/main/res/layout
+          mkdir -p clean_app/src/main/assets/fonts
+          mkdir -p clean_app/src/main/java/com/galaxymode/basicwidget
+
+          copy_file() {
+            local search_dir="$1"
+            local pattern="$2"
+            local dest="$3"
+            local found
+            found=$(find "$search_dir" \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f -iname "$pattern" -print | head -n 1)
+            if [ -n "$found" ]; then
+              cp "$found" "$dest"
+              echo "OK: $found -> $dest"
+            else
+              echo "MISSING: $pattern"
+            fi
+          }
+
+          if [ ! -f gradle.properties ]; then
+            copy_file "." "*gradle.properties*" "gradle.properties"
+          fi
+          if [ ! -f gradle.properties ]; then
+            cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          kotlin.code.style=official
+          android.nonTransitiveRClass=true
+          EOF
+          fi
+
+          copy_file "app" "*build.gradle*" "clean_app/build.gradle.kts"
+          copy_file "." "*AndroidManifest*" "clean_app/src/main/AndroidManifest.xml"
+          copy_file "." "*ic_launcher_foreground*" "clean_app/src/main/res/drawable/ic_launcher_foreground.xml"
+          copy_file "." "ic_launcher.xml*" "clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
+          copy_file "." "*basic_widget_info*" "clean_app/src/main/res/xml/basic_widget_info.xml"
+          copy_file "." "*widget_layout*" "clean_app/src/main/res/layout/widget_layout.xml"
+          copy_file "." "*BgRemover*" "clean_app/src/main/java/com/galaxymode/basicwidget/BgRemover.kt"
+          copy_file "." "*WidgetRenderer*" "clean_app/src/main/java/com/galaxymode/basicwidget/WidgetRenderer.kt"
+          copy_file "." "*ClockWidgetProvider*" "clean_app/src/main/java/com/galaxymode/basicwidget/ClockWidgetProvider.kt"
+          copy_file "." "*MainActivity*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
+
+          if [ ! -f clean_app/src/main/AndroidManifest.xml ]; then
+            cat << 'EOF' > clean_app/src/main/AndroidManifest.xml
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+              <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+              <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+              <application
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
+                  android:label="Basic Widget"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+                  <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="subject_segment" />
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <receiver android:name=".ClockWidgetProvider" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_TICK" />
+                          <action android:name="android.intent.action.TIME_SET" />
+                          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/basic_widget_info" />
+                  </receiver>
+              </application>
+          </manifest>
+          EOF
+            echo "CREATED FALLBACK AndroidManifest.xml"
+          fi
+
+          if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ]; then
+            cat << 'EOF' > clean_app/src/main/res/xml/basic_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/widget_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
+          if [ ! -f clean_app/src/main/res/layout/widget_layout.xml ]; then
+            cat << 'EOF' > clean_app/src/main/res/layout/widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+              <ImageView
+                  android:id="@+id/widget_image"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY" />
+          </FrameLayout>
+          EOF
+          fi
+
+          if [ ! -f clean_app/src/main/res/drawable/ic_launcher_foreground.xml ]; then
+            printf '<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/ic_launcher_image" android:inset="14dp" />\n' > clean_app/src/main/res/drawable/ic_launcher_foreground.xml
+          fi
+
+          if [ ! -f clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml ]; then
+            printf '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@android:color/black"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>\n' > clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          fi
+
+          ICON=$(find . \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f \( -iname "*ic_launcher_image*.jpg*" -o -iname "*ic_launcher_image*.jpeg*" -o -iname "*ic_launcher_image*.png*" -o -iname "*ic_launcher_image*.webp*" \) -print | head -n 1)
+          if [ -n "$ICON" ]; then
+            EXT_LOWER=$(echo "${ICON##*.}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+            cp "$ICON" "clean_app/src/main/res/drawable-nodpi/ic_launcher_image.$EXT_LOWER"
+            echo "ICON OK: $ICON"
+          else
+            printf '<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#1E293B"/></shape>\n' > clean_app/src/main/res/drawable/ic_launcher_image.xml
+            echo "ICON FALLBACK CREATED"
+          fi
+
+          find . \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f \( -iname "*.ttf" -o -iname "*.otf" \) -exec cp {} clean_app/src/main/assets/fonts/ \;
+
+          rm -rf app
+          mv clean_app app
+          find app -type f
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
