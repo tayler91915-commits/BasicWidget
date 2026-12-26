@@ -9,8 +9,12 @@ import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
+import android.util.LruCache
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +55,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -76,6 +83,8 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = false
         }
 
+        val initialSection = if (intent?.getStringExtra("open_section") == "media") 1 else 0
+
         setContent {
             val minimalScheme = darkColorScheme(
                 primary = Color.White,
@@ -86,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 onSurface = TextPrimary
             )
             MaterialTheme(colorScheme = minimalScheme) {
-                BasicWidgetApp()
+                BasicWidgetApp(initialSection = initialSection)
             }
         }
     }
@@ -112,66 +121,21 @@ private fun isBackgroundReady(context: Context): Boolean {
     return alarmOk && batteryOk
 }
 
-@Composable
-fun BasicWidgetApp() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+private fun formatSpeed(speed: Float): String {
+    return if (speed % 1f == 0f) {
+        "${speed.toInt()}×"
+    } else {
+        "${String.format(Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.')}×"
+    }
+}
 
-    var config by remember { mutableStateOf(WidgetRenderer.loadConfig(context)) }
-    var hasBgPhoto by remember { mutableStateOf(WidgetRenderer.hasBitmap(context, "bg_photo.png")) }
-    var hasSubjectPhoto by remember { mutableStateOf(WidgetRenderer.hasBitmap(context, "subject_photo.png")) }
-    var isProcessingBg by remember { mutableStateOf(false) }
-    var processingText by remember { mutableStateOf("Сегментация объекта…") }
-    var previewTrigger by remember { mutableIntStateOf(0) }
-    var activeTab by remember { mutableIntStateOf(0) }
+@Composable
+fun BasicWidgetApp(initialSection: Int = 0) {
+    val context = LocalContext.current
+
+    var activeSection by rememberSaveable { mutableIntStateOf(initialSection) }
     var showSystemDialog by remember { mutableStateOf(false) }
     var bgReady by remember { mutableStateOf(isBackgroundReady(context)) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            val now = System.currentTimeMillis()
-            val delayToNextMinute = 60_000L - (now % 60_000L) + 150L
-            delay(delayToNextMinute)
-            previewTrigger++
-            ClockWidgetProvider.updateAll(context)
-        }
-    }
-
-    val previewBitmap = remember(config, previewTrigger) {
-        WidgetRenderer.render(context, 900, 560, config, includeBackgroundPhoto = true)
-    }
-
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let {
-            scope.launch {
-                processingText = "Сегментация объекта…"
-                isProcessingBg = true
-                val bmp = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(it)?.use { stream ->
-                        BitmapFactory.decodeStream(stream)?.let { raw -> scaleDownBitmap(raw, 1080) }
-                    }
-                }
-                if (bmp != null) {
-                    withContext(Dispatchers.IO) {
-                        WidgetRenderer.saveBitmap(context, "bg_photo.png", bmp)
-                    }
-                    val subject = BgRemover.removeBackground(bmp)
-                    withContext(Dispatchers.IO) {
-                        if (subject != null) {
-                            WidgetRenderer.saveBitmap(context, "subject_photo.png", subject)
-                        } else {
-                            WidgetRenderer.deleteBitmap(context, "subject_photo.png")
-                        }
-                    }
-                    hasBgPhoto = true
-                    hasSubjectPhoto = subject != null
-                    config = config.copy(showBackground = true, showSubject = true)
-                }
-                isProcessingBg = false
-                previewTrigger++
-            }
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -185,7 +149,7 @@ fun BasicWidgetApp() {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp, bottom = 12.dp),
+                .padding(top = 12.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -233,20 +197,207 @@ fun BasicWidgetApp() {
             }
         }
 
-        // Закреплённый предпросмотр (чистый, без кнопок поверх)
+        // Переключатель независимых разделов: каждый раздел = отдельный виджет
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(SurfaceCard)
+                .border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(
+                0 to ("Часы" to 0.72f),
+                1 to ("Виджет - фото/видео" to 1.38f)
+            ).forEach { (sectionId, meta) ->
+                val (label, weight) = meta
+                val selected = activeSection == sectionId
+                val bgColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else Color.Transparent,
+                    label = "secBg"
+                )
+                val txtColor by animateColorAsState(
+                    targetValue = if (selected) Color.Black else TextSecondary,
+                    label = "secTxt"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(weight)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(bgColor)
+                        .clickable { activeSection = sectionId }
+                        .padding(vertical = 8.dp, horizontal = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = txtColor,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (activeSection == 0) {
+            ClockWidgetSection(modifier = Modifier.weight(1f))
+        } else {
+            MediaWidgetSection(modifier = Modifier.weight(1f))
+        }
+    }
+
+    if (showSystemDialog) {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val alarmOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
+        val batteryOk = pm.isIgnoringBatteryOptimizations(context.packageName)
+
+        AlertDialog(
+            onDismissRequest = {
+                bgReady = isBackgroundReady(context)
+                showSystemDialog = false
+            },
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Работа в фоне",
+                    color = TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Для точного хода часов и плавного воспроизведения видеовиджета (30 FPS) нужны два разрешения:",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                    StatusRow("Точные будильники", alarmOk)
+                    StatusRow("Без ограничений батареи", batteryOk)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        when {
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmOk -> {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                )
+                            }
+                            !batteryOk -> {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                )
+                            }
+                            else -> {
+                                Toast.makeText(context, "Все разрешения активны", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        showSystemDialog = false
+                    }
+                ) {
+                    Text(
+                        text = if (alarmOk && batteryOk) "Готово" else "Настроить",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSystemDialog = false }) {
+                    Text("Закрыть", color = TextSecondary)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ClockWidgetSection(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var config by remember { mutableStateOf(WidgetRenderer.loadConfig(context)) }
+    var hasBgPhoto by remember { mutableStateOf(WidgetRenderer.hasBitmap(context, "bg_photo.png")) }
+    var hasSubjectPhoto by remember { mutableStateOf(WidgetRenderer.hasBitmap(context, "subject_photo.png")) }
+    var isProcessingBg by remember { mutableStateOf(false) }
+    var processingText by remember { mutableStateOf("Сегментация объекта…") }
+    var previewTrigger by remember { mutableIntStateOf(0) }
+    var activeTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            val delayToNextMinute = 60_000L - (now % 60_000L) + 150L
+            delay(delayToNextMinute)
+            previewTrigger++
+            ClockWidgetProvider.updateAll(context)
+        }
+    }
+
+    val previewBitmap = remember(config, previewTrigger) {
+        WidgetRenderer.render(context, 900, 560, config, includeBackgroundPhoto = true)
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri?.let {
+            scope.launch {
+                processingText = "Сегментация объекта…"
+                isProcessingBg = true
+                val bmp = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(it)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.let { raw -> scaleDownBitmap(raw, 1080) }
+                    }
+                }
+                if (bmp != null) {
+                    withContext(Dispatchers.IO) {
+                        WidgetRenderer.saveBitmap(context, "bg_photo.png", bmp)
+                    }
+                    val subject = BgRemover.removeBackground(bmp)
+                    withContext(Dispatchers.IO) {
+                        if (subject != null) {
+                            WidgetRenderer.saveBitmap(context, "subject_photo.png", subject)
+                        } else {
+                            WidgetRenderer.deleteBitmap(context, "subject_photo.png")
+                        }
+                    }
+                    hasBgPhoto = true
+                    hasSubjectPhoto = subject != null
+                    config = config.copy(showBackground = true, showSubject = true)
+                }
+                isProcessingBg = false
+                previewTrigger++
+            }
+        }
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(212.dp)
+                .height(206.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(28.dp))
         ) {
-            // Тёмная шахматка показывает прозрачные области виджета
             TransparencyGrid(modifier = Modifier.fillMaxSize())
 
             Image(
                 bitmap = previewBitmap.asImageBitmap(),
-                contentDescription = "Предпросмотр виджета",
+                contentDescription = "Предпросмотр виджета часов",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
@@ -278,7 +429,6 @@ fun BasicWidgetApp() {
 
         Spacer(Modifier.height(10.dp))
 
-        // Панель быстрых действий под предпросмотром
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -338,9 +488,8 @@ fun BasicWidgetApp() {
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
 
-        // Сегментированный переключатель из 4 вкладок
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -381,7 +530,6 @@ fun BasicWidgetApp() {
 
         Spacer(Modifier.height(12.dp))
 
-        // Прокручиваемая область настроек
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -410,7 +558,6 @@ fun BasicWidgetApp() {
             Spacer(Modifier.height(8.dp))
         }
 
-        // Закреплённая кнопка применения
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -420,7 +567,7 @@ fun BasicWidgetApp() {
                 onClick = {
                     WidgetRenderer.saveConfig(context, config)
                     ClockWidgetProvider.updateAll(context)
-                    Toast.makeText(context, "Виджет обновлён", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Виджет часов обновлён", Toast.LENGTH_SHORT).show()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -441,77 +588,524 @@ fun BasicWidgetApp() {
             }
         }
     }
+}
 
-    if (showSystemDialog) {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
-        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val alarmOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
-        val batteryOk = pm.isIgnoringBatteryOptimizations(context.packageName)
+@Composable
+private fun MediaWidgetSection(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-        AlertDialog(
-            onDismissRequest = {
-                bgReady = isBackgroundReady(context)
-                showSystemDialog = false
-            },
-            containerColor = SurfaceCard,
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Text(
-                    text = "Точный ход часов",
-                    color = TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Для обновления времени ровно каждую минуту системе нужны два разрешения:",
-                        color = TextSecondary,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
-                    StatusRow("Точные будильники", alarmOk)
-                    StatusRow("Без ограничений батареи", batteryOk)
+    var mediaConfig by remember { mutableStateOf(MediaWidgetRenderer.loadConfig(context)) }
+    var isExtracting by remember { mutableStateOf(false) }
+    var extractProgress by remember { mutableFloatStateOf(0f) }
+    var extractStatusText by remember { mutableStateOf("") }
+    var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    val frameCache = remember {
+        object : LruCache<Int, Bitmap>(16 * 1024) {
+            override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount / 1024
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { frameCache.evictAll() }
+    }
+
+    LaunchedEffect(mediaConfig.mediaVersion) {
+        frameCache.evictAll()
+    }
+
+    // Загрузка фото или первого кадра видео на паузе
+    LaunchedEffect(mediaConfig.mediaType, mediaConfig.mediaVersion, mediaConfig.frameCount, isExtracting) {
+        if (isExtracting) return@LaunchedEffect
+        currentBitmap = withContext(Dispatchers.IO) {
+            when (mediaConfig.mediaType) {
+                "photo" -> MediaWidgetRenderer.loadPhotoBitmap(context)
+                "video" -> {
+                    if (MediaWidgetRenderer.hasFrames(context, mediaConfig.frameCount)) {
+                        frameCache.get(0) ?: MediaWidgetRenderer.loadFrameBitmap(context, 0)?.also {
+                            frameCache.put(0, it)
+                        }
+                    } else null
                 }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        when {
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmOk -> {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                )
-                            }
-                            !batteryOk -> {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                )
-                            }
-                            else -> {
-                                Toast.makeText(context, "Все разрешения активны", Toast.LENGTH_SHORT).show()
+                else -> null
+            }
+        }
+    }
+
+    // Живое превью 30 FPS с мгновенным откликом на изменение скорости
+    val currentSpeed by rememberUpdatedState(mediaConfig.videoSpeed)
+    LaunchedEffect(mediaConfig.mediaType, mediaConfig.mediaVersion, mediaConfig.frameCount, mediaConfig.isPlaying, isExtracting) {
+        if (mediaConfig.mediaType != "video" || !mediaConfig.isPlaying || mediaConfig.frameCount <= 0 || isExtracting) {
+            return@LaunchedEffect
+        }
+        val count = mediaConfig.frameCount
+        var cursor = 0.0
+        var lastElapsed = SystemClock.elapsedRealtime()
+        var nextScheduled = lastElapsed.toDouble()
+
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            val deltaSec = (now - lastElapsed).coerceIn(0L, 200L) / 1000.0
+            lastElapsed = now
+            cursor = (cursor + deltaSec * currentSpeed.toDouble() * MediaWidgetRenderer.TARGET_FPS) % count
+            val idx = cursor.toInt().coerceIn(0, count - 1)
+
+            val bmp = frameCache.get(idx) ?: withContext(Dispatchers.IO) {
+                MediaWidgetRenderer.loadFrameBitmap(context, idx)?.also {
+                    frameCache.put(idx, it)
+                }
+            }
+            if (bmp != null) currentBitmap = bmp
+
+            nextScheduled += 1000.0 / MediaWidgetRenderer.TARGET_FPS
+            val postNow = SystemClock.elapsedRealtime().toDouble()
+            if (postNow - nextScheduled > 150.0) nextScheduled = postNow
+            val waitMs = (nextScheduled - postNow).roundToInt().coerceIn(1, 40).toLong()
+            delay(waitMs)
+        }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri?.let {
+            scope.launch {
+                extractStatusText = "Загрузка фото…"
+                extractProgress = 0.45f
+                isExtracting = true
+                val ok = withContext(Dispatchers.IO) {
+                    MediaWidgetRenderer.savePhotoFromUri(context, it)
+                }
+                if (ok) {
+                    val updated = mediaConfig.copy(
+                        mediaType = "photo",
+                        isPlaying = false,
+                        frameCount = 0,
+                        videoDurationMs = 0L,
+                        mediaVersion = System.currentTimeMillis()
+                    )
+                    MediaWidgetRenderer.saveConfig(context, updated)
+                    mediaConfig = updated
+                    Toast.makeText(context, "Фото загружено", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "Не удалось загрузить фото", Toast.LENGTH_SHORT).show()
+                }
+                isExtracting = false
+            }
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri?.let {
+            scope.launch {
+                extractStatusText = "Подготовка 30 FPS…"
+                extractProgress = 0f
+                isExtracting = true
+                var lastUiUpdateMs = 0L
+                val result = withContext(Dispatchers.IO) {
+                    MediaWidgetRenderer.extractVideoFrames(
+                        context = context,
+                        uri = it,
+                        onProgress = { p, saved, total ->
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastUiUpdateMs >= 60L || saved == total) {
+                                lastUiUpdateMs = now
+                                mainHandler.post {
+                                    extractProgress = p
+                                    extractStatusText = "Кадр $saved / $total · 30 FPS"
+                                }
                             }
                         }
-                        showSystemDialog = false
+                    )
+                }
+                if (result.frameCount > 0) {
+                    val updated = mediaConfig.copy(
+                        mediaType = "video",
+                        isPlaying = true,
+                        frameCount = result.frameCount,
+                        videoDurationMs = result.durationMs,
+                        mediaVersion = System.currentTimeMillis()
+                    )
+                    MediaWidgetRenderer.saveConfig(context, updated)
+                    mediaConfig = updated
+                    Toast.makeText(context, "Видео готово (${result.frameCount} кадров, 30 FPS)", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, result.error ?: "Ошибка загрузки видео", Toast.LENGTH_SHORT).show()
+                }
+                isExtracting = false
+            }
+        }
+    }
+
+    val speedPresets = listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f)
+    val previewCorner = mediaConfig.cornerRadiusDp.dp
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Предпросмотр отдельного фото/видео виджета
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(222.dp)
+                .clip(RoundedCornerShape(previewCorner))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(previewCorner)),
+            contentAlignment = Alignment.Center
+        ) {
+            TransparencyGrid(modifier = Modifier.fillMaxSize())
+
+            val shown = currentBitmap
+            if (shown != null && !shown.isRecycled) {
+                Image(
+                    bitmap = shown.asImageBitmap(),
+                    contentDescription = "Предпросмотр фото/видео виджета",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(previewCorner)),
+                    contentScale = if (mediaConfig.cropMode == "fit") ContentScale.Fit else ContentScale.Crop
+                )
+            } else if (!isExtracting) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Виджет - фото/видео",
+                        color = TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Выберите фото или видео ниже",
+                        color = TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            if (isExtracting) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.78f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 28.dp)
+                    ) {
+                        Text(
+                            text = extractStatusText,
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.18f))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(extractProgress.coerceIn(0.02f, 1f))
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(Color.White)
+                            )
+                        }
                     }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Панель быстрых действий под превью
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ActionPill(
+                text = "Выбрать фото",
+                active = mediaConfig.mediaType == "photo",
+                modifier = Modifier.weight(1f),
+                onClick = { if (!isExtracting) photoPicker.launch("image/*") }
+            )
+            ActionPill(
+                text = "Выбрать видео",
+                active = mediaConfig.mediaType == "video",
+                modifier = Modifier.weight(1f),
+                onClick = { if (!isExtracting) videoPicker.launch("video/*") }
+            )
+            if (mediaConfig.mediaType == "video" && mediaConfig.frameCount > 0) {
+                ActionPill(
+                    text = if (mediaConfig.isPlaying) "Пауза" else "Старт",
+                    active = mediaConfig.isPlaying,
+                    modifier = Modifier.weight(0.75f),
+                    onClick = {
+                        mediaConfig = mediaConfig.copy(isPlaying = !mediaConfig.isPlaying)
+                    }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Прокручиваемые настройки раздела
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (mediaConfig.mediaType == "video" && mediaConfig.frameCount > 0) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    InfoBadge("30 FPS")
+                    InfoBadge("${String.format(Locale.US, "%.1f", mediaConfig.videoDurationMs / 1000f)} сек")
+                    InfoBadge("${mediaConfig.frameCount} кадров")
+                }
+            }
+
+            // Скорость видео
+            MinimalSection {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (alarmOk && batteryOk) "Готово" else "Настроить",
+                        text = "Скорость видео",
+                        color = TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = formatSpeed(mediaConfig.videoSpeed),
                         color = Color.White,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSystemDialog = false }) {
-                    Text("Закрыть", color = TextSecondary)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    speedPresets.forEach { preset ->
+                        val active = abs(mediaConfig.videoSpeed - preset) < 0.02f
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) Color.White else SurfaceElevated)
+                                .border(
+                                    1.dp,
+                                    if (active) Color.White else Hairline,
+                                    CircleShape
+                                )
+                                .clickable { mediaConfig = mediaConfig.copy(videoSpeed = preset) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = formatSpeed(preset),
+                                color = if (active) Color.Black else TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+
+                Slider(
+                    value = mediaConfig.videoSpeed,
+                    onValueChange = {
+                        val snapped = (it * 20f).roundToInt() / 20f
+                        mediaConfig = mediaConfig.copy(videoSpeed = snapped.coerceIn(0.25f, 4.0f))
+                    },
+                    valueRange = 0.25f..4.0f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                    )
+                )
+
+                Text(
+                    text = "Вывод на рабочий стол всегда идёт в 30 кадров/с (без звука, до 15 сек).",
+                    color = TextMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
+
+            // Внешний вид виджета
+            MinimalSection {
+                MinimalSlider(
+                    label = "Скругление углов",
+                    valueText = "${mediaConfig.cornerRadiusDp.roundToInt()} dp",
+                    value = mediaConfig.cornerRadiusDp,
+                    range = 0f..90f,
+                    onValueChange = { mediaConfig = mediaConfig.copy(cornerRadiusDp = it) }
+                )
+
+                HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Масштаб кадра", color = TextSecondary, fontSize = 13.sp)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SurfaceElevated)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        listOf("fill" to "Заполнить", "fit" to "Целиком").forEach { (mode, title) ->
+                            val selected = mediaConfig.cropMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (selected) Color.White else Color.Transparent)
+                                    .clickable { mediaConfig = mediaConfig.copy(cropMode = mode) }
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = title,
+                                    color = if (selected) Color.Black else TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (mediaConfig.mediaType != "none") {
+                    HorizontalDivider(color = Hairline, thickness = 1.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(DangerTint.copy(alpha = 0.1f))
+                            .border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                            .clickable {
+                                MediaWidgetService.stop(context)
+                                MediaWidgetRenderer.clearAllMedia(context)
+                                frameCache.evictAll()
+                                val cleared = mediaConfig.copy(
+                                    mediaType = "none",
+                                    isPlaying = false,
+                                    frameCount = 0,
+                                    videoDurationMs = 0L,
+                                    mediaVersion = System.currentTimeMillis()
+                                )
+                                MediaWidgetRenderer.saveConfig(context, cleared)
+                                mediaConfig = cleared
+                                currentBitmap = null
+                                MediaWidgetProvider.updateAll(context)
+                                Toast.makeText(context, "Медиа удалено", Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Удалить фото / видео",
+                            color = DangerTint,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(SurfaceCard.copy(alpha = 0.6f))
+                    .border(1.dp, Hairline, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Text(
+                    text = "Отдельный виджет «Basic Widget — Фото/Видео» работает одновременно и независимо от виджета часов.",
+                    color = TextMuted,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+        }
+
+        // Закреплённая кнопка применения
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 14.dp)
+        ) {
+            Button(
+                onClick = {
+                    MediaWidgetRenderer.saveConfig(context, mediaConfig)
+                    MediaWidgetProvider.updateAll(context)
+                    val hasPlaced = MediaWidgetProvider.hasActiveWidgets(context)
+                    val msg = when {
+                        !hasPlaced ->
+                            "Сохранено! Добавь виджет «Basic Widget — Фото/Видео» на рабочий стол"
+                        mediaConfig.mediaType == "video" && mediaConfig.isPlaying ->
+                            "Видеовиджет запущен (${formatSpeed(mediaConfig.videoSpeed)}, 30 FPS)"
+                        mediaConfig.mediaType == "video" ->
+                            "Видеовиджет на паузе"
+                        mediaConfig.mediaType == "photo" ->
+                            "Фото применено к виджету"
+                        else ->
+                            "Настройки сохранены"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                },
+                enabled = !isExtracting,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color.Black,
+                    disabledContainerColor = Color.White.copy(alpha = 0.35f),
+                    disabledContentColor = Color.Black.copy(alpha = 0.6f)
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+            ) {
+                Text(
+                    text = "Применить к виджету",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoBadge(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(SurfaceCard)
+            .border(1.dp, Hairline, CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = text,
+            color = TextSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium
         )
     }
 }
