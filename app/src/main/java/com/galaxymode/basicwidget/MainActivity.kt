@@ -17,6 +17,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -48,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -60,6 +63,7 @@ private val TextSecondary = Color(0xFF8A8F9E)
 private val TextMuted = Color(0xFF5D6270)
 private val StatusGreen = Color(0xFF34D399)
 private val StatusAmber = Color(0xFFFBBF24)
+private val DangerTint = Color(0xFFFB7185)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,7 +118,10 @@ fun BasicWidgetApp() {
     val scope = rememberCoroutineScope()
 
     var config by remember { mutableStateOf(WidgetRenderer.loadConfig(context)) }
+    var hasBgPhoto by remember { mutableStateOf(WidgetRenderer.hasBitmap(context, "bg_photo.png")) }
+    var hasSubjectPhoto by remember { mutableStateOf(WidgetRenderer.hasBitmap(context, "subject_photo.png")) }
     var isProcessingBg by remember { mutableStateOf(false) }
+    var processingText by remember { mutableStateOf("Сегментация объекта…") }
     var previewTrigger by remember { mutableIntStateOf(0) }
     var activeTab by remember { mutableIntStateOf(0) }
     var showSystemDialog by remember { mutableStateOf(false) }
@@ -137,6 +144,7 @@ fun BasicWidgetApp() {
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri?.let {
             scope.launch {
+                processingText = "Сегментация объекта…"
                 isProcessingBg = true
                 val bmp = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(it)?.use { stream ->
@@ -148,11 +156,16 @@ fun BasicWidgetApp() {
                         WidgetRenderer.saveBitmap(context, "bg_photo.png", bmp)
                     }
                     val subject = BgRemover.removeBackground(bmp)
-                    if (subject != null) {
-                        withContext(Dispatchers.IO) {
+                    withContext(Dispatchers.IO) {
+                        if (subject != null) {
                             WidgetRenderer.saveBitmap(context, "subject_photo.png", subject)
+                        } else {
+                            WidgetRenderer.deleteBitmap(context, "subject_photo.png")
                         }
                     }
+                    hasBgPhoto = true
+                    hasSubjectPhoto = subject != null
+                    config = config.copy(showBackground = true, showSubject = true)
                 }
                 isProcessingBg = false
                 previewTrigger++
@@ -220,45 +233,23 @@ fun BasicWidgetApp() {
             }
         }
 
-        // Закреплённый предпросмотр виджета
+        // Закреплённый предпросмотр (чистый, без кнопок поверх)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
+                .height(212.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF171A24), Color(0xFF0C0D12))
-                    )
-                )
                 .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(28.dp))
         ) {
+            // Тёмная шахматка показывает прозрачные области виджета
+            TransparencyGrid(modifier = Modifier.fillMaxSize())
+
             Image(
                 bitmap = previewBitmap.asImageBitmap(),
                 contentDescription = "Предпросмотр виджета",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OverlayPill(
-                    text = "Фото · ИИ",
-                    active = false,
-                    onClick = { imagePicker.launch("image/*") }
-                )
-                OverlayPill(
-                    text = if (config.subjectInFront) "Слой: Поверх" else "Слой: За часами",
-                    active = config.subjectInFront,
-                    onClick = { config = config.copy(subjectInFront = !config.subjectInFront) }
-                )
-            }
 
             if (isProcessingBg) {
                 Box(
@@ -275,7 +266,7 @@ fun BasicWidgetApp() {
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Сегментация объекта…",
+                            text = processingText,
                             color = TextPrimary,
                             fontSize = 13.sp,
                             letterSpacing = 0.2.sp
@@ -285,7 +276,69 @@ fun BasicWidgetApp() {
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
+
+        // Панель быстрых действий под предпросмотром
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ActionPill(
+                text = "Фото · ИИ",
+                active = false,
+                modifier = Modifier.weight(0.95f),
+                onClick = { imagePicker.launch("image/*") }
+            )
+
+            ActionPill(
+                text = if (config.showBackground) "Убрать фон" else "Вернуть фон",
+                active = !config.showBackground && (hasBgPhoto || hasSubjectPhoto),
+                modifier = Modifier.weight(1.18f),
+                onClick = {
+                    if (!hasBgPhoto && !hasSubjectPhoto) {
+                        Toast.makeText(context, "Сначала выберите фото", Toast.LENGTH_SHORT).show()
+                    } else if (config.showBackground) {
+                        scope.launch {
+                            if (hasBgPhoto && !hasSubjectPhoto) {
+                                processingText = "Убираем фон…"
+                                isProcessingBg = true
+                                val existingBg = withContext(Dispatchers.IO) {
+                                    WidgetRenderer.loadBitmap(context, "bg_photo.png")
+                                }
+                                val subject = if (existingBg != null) {
+                                    BgRemover.removeBackground(existingBg)
+                                } else {
+                                    null
+                                }
+                                if (subject != null) {
+                                    withContext(Dispatchers.IO) {
+                                        WidgetRenderer.saveBitmap(context, "subject_photo.png", subject)
+                                    }
+                                    hasSubjectPhoto = true
+                                    Toast.makeText(context, "Фон убран", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, "Фон скрыт (прозрачный виджет)", Toast.LENGTH_SHORT).show()
+                                }
+                                isProcessingBg = false
+                            }
+                            config = config.copy(showBackground = false)
+                            previewTrigger++
+                        }
+                    } else {
+                        config = config.copy(showBackground = true)
+                    }
+                }
+            )
+
+            ActionPill(
+                text = if (config.subjectInFront) "Поверх" else "За часами",
+                active = config.subjectInFront && hasSubjectPhoto,
+                modifier = Modifier.weight(0.95f),
+                onClick = { config = config.copy(subjectInFront = !config.subjectInFront) }
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         // Сегментированный переключатель из 4 вкладок
         Row(
@@ -337,7 +390,20 @@ fun BasicWidgetApp() {
         ) {
             when (activeTab) {
                 0 -> FontTab(config) { config = it }
-                1 -> StyleTab(config) { config = it }
+                1 -> StyleTab(
+                    config = config,
+                    hasAnyPhoto = hasBgPhoto || hasSubjectPhoto,
+                    onUpdate = { config = it },
+                    onDeletePhoto = {
+                        WidgetRenderer.deleteBitmap(context, "bg_photo.png")
+                        WidgetRenderer.deleteBitmap(context, "subject_photo.png")
+                        hasBgPhoto = false
+                        hasSubjectPhoto = false
+                        config = config.copy(showBackground = true, showSubject = true)
+                        previewTrigger++
+                        Toast.makeText(context, "Фото удалено", Toast.LENGTH_SHORT).show()
+                    }
+                )
                 2 -> ShapeTab(config) { config = it }
                 3 -> ColorTab(config) { config = it }
             }
@@ -451,104 +517,172 @@ fun BasicWidgetApp() {
 }
 
 @Composable
-private fun FontTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
-    val context = LocalContext.current
-    val sampleText = if (config.hideColon) "2145" else "21:45"
-    val rows = remember { WidgetRenderer.FONT_PRESETS.chunked(3) }
+private fun TransparencyGrid(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cellPx = 14.dp.toPx()
+        val cols = ceil(size.width / cellPx).toInt()
+        val rows = ceil(size.height / cellPx).toInt()
+        val darkA = Color(0xFF0E1016)
+        val darkB = Color(0xFF171A24)
 
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        rows.forEach { rowPresets ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                rowPresets.forEach { preset ->
-                    val selected = config.presetNumber == preset.id
-                    val fontFamily = remember(preset.id) {
-                        FontFamily(WidgetRenderer.loadTypeface(context, preset.id))
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(78.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (selected) Color.White else SurfaceCard)
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) Color.White else Hairline,
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                            .clickable {
-                                onUpdate(config.copy(presetNumber = preset.id))
-                            }
-                            .padding(horizontal = 6.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = sampleText,
-                                fontFamily = fontFamily,
-                                color = if (selected) Color.Black else TextPrimary,
-                                fontSize = if (preset.compactPreview) 16.sp else 23.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip
-                            )
-                        }
-                        Text(
-                            text = preset.title,
-                            color = if (selected) Color.Black.copy(alpha = 0.65f) else TextMuted,
-                            fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+        for (r in 0..rows) {
+            for (c in 0..cols) {
+                drawRect(
+                    color = if ((r + c) % 2 == 0) darkA else darkB,
+                    topLeft = Offset(c * cellPx, r * cellPx),
+                    size = Size(cellPx, cellPx)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun OverlayPill(
+private fun ActionPill(
     text: String,
     active: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(Color(0xB80A0A0E))
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) Color.White else SurfaceCard)
             .border(
                 width = 1.dp,
-                color = if (active) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
-                shape = CircleShape
+                color = if (active) Color.White else Hairline,
+                shape = RoundedCornerShape(14.dp)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        if (active) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(Color.White)
-            )
-        }
         Text(
             text = text,
-            color = TextPrimary,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium
+            color = if (active) Color.Black else TextPrimary,
+            fontSize = 11.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+@Composable
+private fun FontTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
+    val context = LocalContext.current
+    var selectedCategory by remember { mutableStateOf("Все") }
+    val sampleText = if (config.hideColon) "2145" else "21:45"
+
+    val filteredPresets = remember(selectedCategory) {
+        if (selectedCategory == "Все") {
+            WidgetRenderer.FONT_PRESETS
+        } else {
+            WidgetRenderer.FONT_PRESETS.filter { it.category == selectedCategory }
+        }
+    }
+    val rows = remember(filteredPresets) { filteredPresets.chunked(3) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            WidgetRenderer.FONT_CATEGORIES.forEach { category ->
+                val active = selectedCategory == category
+                val label = if (category == "Все") {
+                    "Все · ${WidgetRenderer.FONT_PRESETS.size}"
+                } else {
+                    category
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (active) Color.White else SurfaceCard)
+                        .border(
+                            1.dp,
+                            if (active) Color.White else Hairline,
+                            CircleShape
+                        )
+                        .clickable { selectedCategory = category }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.Black else TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            rows.forEach { rowPresets ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    rowPresets.forEach { preset ->
+                        val selected = config.presetNumber == preset.id
+                        val fontFamily = remember(preset.id) {
+                            FontFamily(WidgetRenderer.loadTypeface(context, preset.id))
+                        }
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(78.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(if (selected) Color.White else SurfaceCard)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) Color.White else Hairline,
+                                    shape = RoundedCornerShape(18.dp)
+                                )
+                                .clickable {
+                                    onUpdate(config.copy(presetNumber = preset.id))
+                                }
+                                .padding(horizontal = 6.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Box(
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = sampleText,
+                                    fontFamily = fontFamily,
+                                    color = if (selected) Color.Black else TextPrimary,
+                                    fontSize = if (preset.compactPreview) 15.sp else 23.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip
+                                )
+                            }
+                            Text(
+                                text = preset.title,
+                                color = if (selected) Color.Black.copy(alpha = 0.65f) else TextMuted,
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    repeat(3 - rowPresets.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -649,7 +783,12 @@ private fun MinimalSlider(
 }
 
 @Composable
-private fun StyleTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
+private fun StyleTab(
+    config: WidgetConfig,
+    hasAnyPhoto: Boolean,
+    onUpdate: (WidgetConfig) -> Unit,
+    onDeletePhoto: () -> Unit
+) {
     MinimalSection {
         MinimalSwitchRow(
             title = "Без двоеточия (2145)",
@@ -687,6 +826,40 @@ private fun StyleTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
                 range = 0f..0.9f,
                 onValueChange = { onUpdate(config.copy(glowIntensity = it)) }
             )
+        }
+    }
+
+    if (hasAnyPhoto) {
+        MinimalSection {
+            MinimalSwitchRow(
+                title = "Показывать фон",
+                checked = config.showBackground,
+                onCheckedChange = { onUpdate(config.copy(showBackground = it)) }
+            )
+            HorizontalDivider(color = Hairline, thickness = 1.dp)
+            MinimalSwitchRow(
+                title = "Показывать объект (ИИ)",
+                checked = config.showSubject,
+                onCheckedChange = { onUpdate(config.copy(showSubject = it)) }
+            )
+            HorizontalDivider(color = Hairline, thickness = 1.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(DangerTint.copy(alpha = 0.1f))
+                    .border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onDeletePhoto)
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Удалить фото полностью",
+                    color = DangerTint,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
     }
 }
