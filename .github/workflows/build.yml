@@ -12,7 +12,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Fix folder structure
+      - name: Fix folder structure & download fonts
         run: |
           set +o pipefail
           mkdir -p clean_app/src/main/res/drawable
@@ -95,7 +95,6 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "CREATED FALLBACK AndroidManifest.xml"
           fi
 
           if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ]; then
@@ -138,17 +137,57 @@ jobs:
           if [ -n "$ICON" ]; then
             EXT_LOWER=$(echo "${ICON##*.}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
             cp "$ICON" "clean_app/src/main/res/drawable-nodpi/ic_launcher_image.$EXT_LOWER"
-            echo "ICON OK: $ICON"
           else
             printf '<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#1E293B"/></shape>\n' > clean_app/src/main/res/drawable/ic_launcher_image.xml
-            echo "ICON FALLBACK CREATED"
           fi
 
+          download_font() {
+            local file="$1"
+            local family="$2"
+            local dest="clean_app/src/main/assets/fonts/${file}"
+            local url
+            url=$(curl -sL --retry 2 -A "curl/7.81.0" "https://fonts.googleapis.com/css2?family=${family}" | grep -oE 'https://[^)]+\.ttf' | tail -n 1)
+            if [ -n "$url" ]; then
+              curl -sL --retry 2 "$url" -o "$dest"
+              if [ -f "$dest" ] && [ "$(wc -c < "$dest")" -gt 2000 ]; then
+                echo "FONT OK: ${file}"
+              else
+                rm -f "$dest"
+                echo "FONT INVALID: ${file}"
+              fi
+            else
+              echo "FONT SKIP: ${file}"
+            fi
+          }
+
+          download_font "glass.ttf"    "Anton"
+          download_font "1.ttf"        "Plus+Jakarta+Sans:wght@700"
+          download_font "slim.ttf"     "Six+Caps"
+          download_font "bebas.ttf"    "Bebas+Neue"
+          download_font "thin.ttf"     "Jost:wght@200"
+          download_font "deco.ttf"     "Poiret+One"
+          download_font "wide.ttf"     "Michroma"
+          download_font "monolith.ttf" "Unbounded:wght@700"
+          download_font "syne.ttf"     "Syne:wght@800"
+          download_font "round.ttf"    "Comfortaa:wght@600"
+          download_font "serif.ttf"    "Playfair+Display:wght@700"
+          download_font "italic.ttf"   "Cormorant+Garamond:ital,wght@1,600"
+          download_font "roman.ttf"    "Cinzel:wght@600"
+          download_font "cyber.ttf"    "Chakra+Petch:wght@600"
+          download_font "orbit.ttf"    "Orbitron:wght@700"
+          download_font "mono.ttf"     "Space+Mono:wght@700"
+          download_font "pixel.ttf"    "Silkscreen"
+          download_font "dots.ttf"     "Codystar"
+          download_font "stencil.ttf"  "Saira+Stencil+One"
+          download_font "sliced.ttf"   "Major+Mono+Display"
+          download_font "tube.ttf"     "Gruppo"
+
+          # Пользовательские .ttf/.otf из репозитория имеют приоритет
           find . \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f \( -iname "*.ttf" -o -iname "*.otf" \) -exec cp {} clean_app/src/main/assets/fonts/ \;
 
           rm -rf app
           mv clean_app app
-          find app -type f
+          ls -lh app/src/main/assets/fonts
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
