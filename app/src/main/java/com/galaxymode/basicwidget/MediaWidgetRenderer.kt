@@ -214,6 +214,7 @@ object MediaWidgetRenderer {
                     context = context,
                     uri = if (localPath == null) uri else null,
                     localPath = localPath,
+                    outDir = tmpDir,
                     fallbackRotation = rotation,
                     maxDurationUs = cappedDurationMs * 1000L,
                     expectedFrames = expectedFrames,
@@ -234,6 +235,7 @@ object MediaWidgetRenderer {
                             context = context,
                             uri = null,
                             localPath = localPath,
+                            outDir = tmpDir,
                             fallbackRotation = rotation,
                             maxDurationUs = cappedDurationMs * 1000L,
                             expectedFrames = expectedFrames,
@@ -255,6 +257,7 @@ object MediaWidgetRenderer {
                     context = context,
                     uri = if (localPath == null) uri else null,
                     localPath = localPath,
+                    outDir = tmpDir,
                     cappedDurationMs = safeDuration,
                     expectedFrames = safeExpected,
                     isCancelled = isCancelled,
@@ -324,6 +327,7 @@ object MediaWidgetRenderer {
         context: Context,
         uri: Uri?,
         localPath: String?,
+        outDir: File,
         fallbackRotation: Float,
         maxDurationUs: Long,
         expectedFrames: Int,
@@ -331,7 +335,7 @@ object MediaWidgetRenderer {
         onProgress: (Float, Int, Int) -> Unit
     ): Int {
         val extractor = MediaExtractor()
-        var pfd = if (localPath == null && uri != null) {
+        val pfd = if (localPath == null && uri != null) {
             try { context.contentResolver.openFileDescriptor(uri, "r") } catch (_: Exception) { null }
         } else null
         var codec: MediaCodec? = null
@@ -482,13 +486,14 @@ object MediaWidgetRenderer {
         context: Context,
         uri: Uri?,
         localPath: String?,
+        outDir: File,
         cappedDurationMs: Long,
         expectedFrames: Int,
         isCancelled: () -> Boolean,
         onProgress: (Float, Int, Int) -> Unit
     ): Int {
         val retriever = MediaMetadataRetriever()
-        var pfd = if (localPath == null && uri != null) {
+        val pfd = if (localPath == null && uri != null) {
             try { context.contentResolver.openFileDescriptor(uri, "r") } catch (_: Exception) { null }
         } else null
         var savedCount = 0
@@ -550,6 +555,7 @@ object MediaWidgetRenderer {
 
     private fun imageToScaledBitmap(image: Image, maxSide: Int, rotation: Float): Bitmap? {
         if (image.format != ImageFormat.YUV_420_888 || image.planes.size < 3) return null
+        if (image.width < 4 || image.height < 4) return null
         if (image.planes[0].pixelStride != 1) return null
 
         val crop = image.cropRect
