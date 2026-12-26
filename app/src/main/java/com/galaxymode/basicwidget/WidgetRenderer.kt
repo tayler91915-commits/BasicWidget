@@ -250,7 +250,6 @@ object WidgetRenderer {
             combinedPath.computeBounds(bounds, true)
             if (bounds.width() <= 0f || bounds.height() <= 0f) return
 
-            // Автонормализация под габариты виджета с сохранением характера каждого шрифта
             val targetH = h * 0.46f
             val maxBaseW = w * 0.82f
             val normScale = minOf(targetH / bounds.height(), maxBaseW / bounds.width())
@@ -267,7 +266,6 @@ object WidgetRenderer {
                 val scaleFactor = h / 560f
                 val scaledStroke = (cfg.strokeWidth * scaleFactor).coerceAtLeast(0f)
 
-                // 1. Внутреннее стекло (преломление включается только при видимом фоне)
                 val glassLayer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
                 if (activeBgPhoto != null) {
                     val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -333,7 +331,6 @@ object WidgetRenderer {
                 }
                 canvas.restoreToCount(glassLayer)
 
-                // 2. Внешний неон и обводка строго по внешнему периметру (внутри цифр вырезано DST_OUT)
                 if (scaledStroke > 0.1f || cfg.glowIntensity > 0.01f) {
                     val perimeterLayer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
 
