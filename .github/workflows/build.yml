@@ -11,6 +11,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Fix folder structure & download fonts
         run: |
@@ -27,18 +29,27 @@ jobs:
             local search_dir="$1"
             local pattern="$2"
             local dest="$3"
-            local found
-            found=$(find "$search_dir" \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f -iname "$pattern" -print | head -n 1)
-            if [ -n "$found" ]; then
-              cp "$found" "$dest"
-              echo "OK: $found -> $dest"
+            local best=""
+            local best_ts=-1
+            while IFS= read -r f; do
+              local ts
+              ts=$(git log -1 --format="%ct" -- "$f" 2>/dev/null || echo 0)
+              ts=${ts:-0}
+              if [ "$ts" -gt "$best_ts" ]; then
+                best_ts="$ts"
+                best="$f"
+              fi
+            done < <(find "$search_dir" \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f -iname "$pattern" -print)
+            if [ -n "$best" ]; then
+              cp "$best" "$dest"
+              echo "OK: $best -> $dest"
             else
               echo "MISSING: $pattern"
             fi
           }
 
           if [ ! -f gradle.properties ]; then
-            copy_file "." "*gradle.properties*" "gradle.properties"
+            copy_file "." "gradle.properties*" "gradle.properties"
           fi
           if [ ! -f gradle.properties ]; then
             cat << 'EOF' > gradle.properties
@@ -49,26 +60,26 @@ jobs:
           EOF
           fi
 
-          copy_file "app" "*build.gradle*" "clean_app/build.gradle.kts"
+          copy_file "app" "build.gradle*" "clean_app/build.gradle.kts"
           if [ -f clean_app/build.gradle.kts ]; then
             sed -i -E 's/compileSdk[[:space:]]*=[[:space:]]*3[0-3]/compileSdk = 34/g' clean_app/build.gradle.kts
             sed -i -E 's/compileSdk\(3[0-3]\)/compileSdk(34)/g' clean_app/build.gradle.kts
           fi
 
-          copy_file "." "*AndroidManifest*" "clean_app/src/main/AndroidManifest.xml"
-          copy_file "." "*ic_launcher_foreground*" "clean_app/src/main/res/drawable/ic_launcher_foreground.xml"
+          copy_file "." "AndroidManifest.xml*" "clean_app/src/main/AndroidManifest.xml"
+          copy_file "." "ic_launcher_foreground.xml*" "clean_app/src/main/res/drawable/ic_launcher_foreground.xml"
           copy_file "." "ic_launcher.xml*" "clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
-          copy_file "." "*basic_widget_info*" "clean_app/src/main/res/xml/basic_widget_info.xml"
-          copy_file "." "*widget_layout*" "clean_app/src/main/res/layout/widget_layout.xml"
-          copy_file "." "*media_widget_info*" "clean_app/src/main/res/xml/media_widget_info.xml"
-          copy_file "." "*media_widget_layout*" "clean_app/src/main/res/layout/media_widget_layout.xml"
-          copy_file "." "*BgRemover*" "clean_app/src/main/java/com/galaxymode/basicwidget/BgRemover.kt"
-          copy_file "." "*WidgetRenderer*" "clean_app/src/main/java/com/galaxymode/basicwidget/WidgetRenderer.kt"
-          copy_file "." "*ClockWidgetProvider*" "clean_app/src/main/java/com/galaxymode/basicwidget/ClockWidgetProvider.kt"
-          copy_file "." "*MediaWidgetRenderer*" "clean_app/src/main/java/com/galaxymode/basicwidget/MediaWidgetRenderer.kt"
-          copy_file "." "*MediaWidgetService*" "clean_app/src/main/java/com/galaxymode/basicwidget/MediaWidgetService.kt"
-          copy_file "." "*MediaWidgetProvider*" "clean_app/src/main/java/com/galaxymode/basicwidget/MediaWidgetProvider.kt"
-          copy_file "." "*MainActivity*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
+          copy_file "." "basic_widget_info.xml*" "clean_app/src/main/res/xml/basic_widget_info.xml"
+          copy_file "." "widget_layout.xml*" "clean_app/src/main/res/layout/widget_layout.xml"
+          copy_file "." "media_widget_info.xml*" "clean_app/src/main/res/xml/media_widget_info.xml"
+          copy_file "." "media_widget_layout.xml*" "clean_app/src/main/res/layout/media_widget_layout.xml"
+          copy_file "." "BgRemover.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/BgRemover.kt"
+          copy_file "." "WidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WidgetRenderer.kt"
+          copy_file "." "ClockWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ClockWidgetProvider.kt"
+          copy_file "." "MediaWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MediaWidgetRenderer.kt"
+          copy_file "." "MediaWidgetService.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MediaWidgetService.kt"
+          copy_file "." "MediaWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MediaWidgetProvider.kt"
+          copy_file "." "MainActivity.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
 
           if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "MediaWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
             cat << 'EOF' > clean_app/src/main/AndroidManifest.xml
