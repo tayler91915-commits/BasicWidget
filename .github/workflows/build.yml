@@ -146,9 +146,9 @@ jobs:
             local family="$2"
             local dest="clean_app/src/main/assets/fonts/${file}"
             local url
-            url=$(curl -sL --retry 2 -A "curl/7.81.0" "https://fonts.googleapis.com/css2?family=${family}" | grep -oE 'https://[^)]+\.ttf' | tail -n 1)
+            url=$(curl -sL --retry 2 --max-time 15 -A "curl/7.81.0" "https://fonts.googleapis.com/css2?family=${family}" | grep -oE 'https://[^)]+\.ttf' | tail -n 1)
             if [ -n "$url" ]; then
-              curl -sL --retry 2 "$url" -o "$dest"
+              curl -sL --retry 2 --max-time 15 "$url" -o "$dest"
               if [ -f "$dest" ] && [ "$(wc -c < "$dest")" -gt 2000 ]; then
                 echo "FONT OK: ${file}"
               else
@@ -160,27 +160,63 @@ jobs:
             fi
           }
 
-          download_font "glass.ttf"    "Anton"
-          download_font "1.ttf"        "Plus+Jakarta+Sans:wght@700"
-          download_font "slim.ttf"     "Six+Caps"
-          download_font "bebas.ttf"    "Bebas+Neue"
-          download_font "thin.ttf"     "Jost:wght@200"
-          download_font "deco.ttf"     "Poiret+One"
-          download_font "wide.ttf"     "Michroma"
-          download_font "monolith.ttf" "Unbounded:wght@700"
-          download_font "syne.ttf"     "Syne:wght@800"
-          download_font "round.ttf"    "Comfortaa:wght@600"
-          download_font "serif.ttf"    "Playfair+Display:wght@700"
-          download_font "italic.ttf"   "Cormorant+Garamond:ital,wght@1,600"
-          download_font "roman.ttf"    "Cinzel:wght@600"
-          download_font "cyber.ttf"    "Chakra+Petch:wght@600"
-          download_font "orbit.ttf"    "Orbitron:wght@700"
-          download_font "mono.ttf"     "Space+Mono:wght@700"
-          download_font "pixel.ttf"    "Silkscreen"
-          download_font "dots.ttf"     "Codystar"
-          download_font "stencil.ttf"  "Saira+Stencil+One"
-          download_font "sliced.ttf"   "Major+Mono+Display"
-          download_font "tube.ttf"     "Gruppo"
+          # Узкие (8)
+          download_font "glass.ttf"       "Anton"
+          download_font "slim.ttf"        "Six+Caps"
+          download_font "skyscraper.ttf"  "Big+Shoulders+Display:wght@800"
+          download_font "bebas.ttf"       "Bebas+Neue"
+          download_font "oswald.ttf"      "Oswald:wght@500"
+          download_font "teko.ttf"        "Teko:wght@500"
+          download_font "unica.ttf"       "Unica+One"
+          download_font "staatliches.ttf" "Staatliches"
+
+          # Минимал (10)
+          download_font "1.ttf"           "Plus+Jakarta+Sans:wght@700"
+          download_font "thin.ttf"        "Jost:wght@200"
+          download_font "ultra_thin.ttf"  "Raleway:wght@100"
+          download_font "josefin.ttf"     "Josefin+Sans:wght@300"
+          download_font "exo.ttf"         "Exo+2:wght@200"
+          download_font "round.ttf"       "Comfortaa:wght@600"
+          download_font "deco.ttf"        "Poiret+One"
+          download_font "tube.ttf"        "Gruppo"
+          download_font "righteous.ttf"   "Righteous"
+          download_font "iceland.ttf"     "Iceland"
+
+          # Широкие (10)
+          download_font "wide.ttf"        "Michroma"
+          download_font "syncopate.ttf"   "Syncopate:wght@700"
+          download_font "monolith.ttf"    "Unbounded:wght@700"
+          download_font "syne.ttf"        "Syne:wght@800"
+          download_font "audiowide.ttf"   "Audiowide"
+          download_font "russo.ttf"       "Russo+One"
+          download_font "goldman.ttf"     "Goldman:wght@700"
+          download_font "bungee.ttf"      "Bungee"
+          download_font "outline.ttf"     "Bungee+Outline"
+          download_font "plaster.ttf"     "Plaster"
+
+          # Люкс (8)
+          download_font "serif.ttf"       "Playfair+Display:wght@700"
+          download_font "abril.ttf"       "Abril+Fatface"
+          download_font "bodoni.ttf"      "Bodoni+Moda:wght@700"
+          download_font "dmserif.ttf"     "DM+Serif+Display"
+          download_font "fraunces.ttf"    "Fraunces:wght@700"
+          download_font "italic.ttf"      "Cormorant+Garamond:ital,wght@1,600"
+          download_font "roman.ttf"       "Cinzel:wght@600"
+          download_font "limelight.ttf"   "Limelight"
+
+          # Техно (12)
+          download_font "orbit.ttf"       "Orbitron:wght@700"
+          download_font "cyber.ttf"       "Chakra+Petch:wght@600"
+          download_font "mono.ttf"        "Space+Mono:wght@700"
+          download_font "vt323.ttf"       "VT323"
+          download_font "pixel.ttf"       "Silkscreen"
+          download_font "pressstart.ttf"  "Press+Start+2P"
+          download_font "dots.ttf"        "Codystar"
+          download_font "monoton.ttf"     "Monoton"
+          download_font "sliced.ttf"      "Major+Mono+Display"
+          download_font "stencil.ttf"     "Saira+Stencil+One"
+          download_font "blackops.ttf"    "Black+Ops+One"
+          download_font "wallpoet.ttf"    "Wallpoet"
 
           # Пользовательские .ttf/.otf из репозитория имеют приоритет
           find . \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f \( -iname "*.ttf" -o -iname "*.otf" \) -exec cp {} clean_app/src/main/assets/fonts/ \;
