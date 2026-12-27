@@ -396,8 +396,8 @@ object MediaWidgetRenderer {
             while (!outputDone &&
                 savedCount < MAX_FRAMES &&
                 !isCancelled() &&
-                totalLoops < 20_000 &&
-                SystemClock.elapsedRealtime() - startWallMs < 25_000L
+                totalLoops < 30_000 &&
+                SystemClock.elapsedRealtime() - startWallMs < 45_000L
             ) {
                 totalLoops++
                 if (!inputDone) {
@@ -413,7 +413,8 @@ object MediaWidgetRenderer {
                                 )
                                 inputDone = true
                             } else {
-                                codec.queueInputBuffer(inIndex, 0, sampleSize, extractor.sampleTime, 0)
+                                val sampleTime = extractor.sampleTime.coerceAtLeast(0L)
+                                codec.queueInputBuffer(inIndex, 0, sampleSize, sampleTime, 0)
                                 extractor.advance()
                             }
                         }
@@ -425,6 +426,7 @@ object MediaWidgetRenderer {
                     outIndex >= 0 -> {
                         stallCount = 0
                         val isEos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                        var released = false
                         if (info.size > 0) {
                             if (firstPtsUs == null) firstPtsUs = info.presentationTimeUs
                             val relPtsUs = (info.presentationTimeUs - (firstPtsUs ?: 0L)).coerceAtLeast(0L)
@@ -434,34 +436,41 @@ object MediaWidgetRenderer {
                                 val image = codec.getOutputImage(outIndex)
                                 if (image == null) {
                                     codec.releaseOutputBuffer(outIndex, false)
-                                    return 0
-                                }
-                                val bitmap = try {
-                                    imageToScaledBitmap(image, FRAME_EXTRACT_MAX_SIDE, rotation)
-                                } finally {
-                                    image.close()
-                                }
-                                if (bitmap == null) {
-                                    codec.releaseOutputBuffer(outIndex, false)
-                                    return 0
-                                }
-                                try {
-                                    while (relPtsUs >= nextTargetTimeUs && savedCount < MAX_FRAMES) {
-                                        saveFrameJpeg(outDir, savedCount, bitmap)
-                                        savedCount++
-                                        nextTargetTimeUs = (savedCount * 1_000_000L) / TARGET_FPS
-                                        onProgress(
-                                            (savedCount.toFloat() / expectedFrames.toFloat()).coerceIn(0f, 1f),
-                                            savedCount,
-                                            expectedFrames
-                                        )
+                                    released = true
+                                    if (savedCount == 0) return 0
+                                    outputDone = true
+                                } else {
+                                    val bitmap = try {
+                                        imageToScaledBitmap(image, FRAME_EXTRACT_MAX_SIDE, rotation)
+                                    } finally {
+                                        image.close()
                                     }
-                                } finally {
-                                    bitmap.recycle()
+                                    if (bitmap == null) {
+                                        codec.releaseOutputBuffer(outIndex, false)
+                                        released = true
+                                        if (savedCount == 0) return 0
+                                    } else {
+                                        try {
+                                            while (relPtsUs >= nextTargetTimeUs && savedCount < MAX_FRAMES) {
+                                                saveFrameJpeg(outDir, savedCount, bitmap)
+                                                savedCount++
+                                                nextTargetTimeUs = (savedCount * 1_000_000L) / TARGET_FPS
+                                                onProgress(
+                                                    (savedCount.toFloat() / expectedFrames.toFloat()).coerceIn(0f, 1f),
+                                                    savedCount,
+                                                    expectedFrames
+                                                )
+                                            }
+                                        } finally {
+                                            bitmap.recycle()
+                                        }
+                                    }
                                 }
                             }
                         }
-                        codec.releaseOutputBuffer(outIndex, false)
+                        if (!released) {
+                            codec.releaseOutputBuffer(outIndex, false)
+                        }
                         if (isEos) outputDone = true
                     }
                     outIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
