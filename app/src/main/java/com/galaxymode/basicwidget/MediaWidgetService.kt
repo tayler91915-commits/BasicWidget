@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -33,10 +34,16 @@ class MediaWidgetService : Service() {
     private var loopThread: HandlerThread? = null
     private var loopHandler: Handler? = null
     private var receiverRegistered = false
+
+    @Volatile
     private var screenInteractive = true
+
+    @Volatile
     private var isLoopRunning = false
 
+    @Volatile
     private var config = MediaWidgetConfig()
+
     private var frameCursor = 0.0
     private var lastTickElapsedMs = 0L
     private var nextScheduledElapsedMs = 0.0
@@ -59,7 +66,7 @@ class MediaWidgetService : Service() {
                 Intent.ACTION_SCREEN_ON,
                 Intent.ACTION_USER_PRESENT -> {
                     screenInteractive = true
-                    resumeLoop()
+                    resumeLoop(resetMedia = false, clearSizes = true)
                 }
             }
         }
@@ -69,11 +76,12 @@ class MediaWidgetService : Service() {
         override fun run() {
             if (!isLoopRunning || !screenInteractive) return
 
+            val cfg = config
             val manager = AppWidgetManager.getInstance(this@MediaWidgetService)
             val ids = manager.getAppWidgetIds(
                 ComponentName(this@MediaWidgetService, MediaWidgetProvider::class.java)
             )
-            if (ids.isEmpty() || config.mediaType != "video" || !config.isPlaying || config.frameCount <= 0) {
+            if (ids.isEmpty() || cfg.mediaType != "video" || !cfg.isPlaying || cfg.frameCount <= 0) {
                 stopSafely()
                 return
             }
@@ -87,9 +95,9 @@ class MediaWidgetService : Service() {
             val deltaSec = (nowElapsed - lastTickElapsedMs).coerceIn(0L, 250L) / 1000.0
             lastTickElapsedMs = nowElapsed
 
-            // Плавный сдвиг по кадрам с учётом скорости при стабильном такте вывода 30 FPS
-            frameCursor = (frameCursor + deltaSec * config.videoSpeed.toDouble() * MediaWidgetRenderer.TARGET_FPS) % config.frameCount
-            val frameIndex = frameCursor.toInt().coerceIn(0, config.frameCount - 1)
+            // Плавный шаг по кадрам с учётом скорости при стабильном такте вывода 30 FPS
+            frameCursor = (frameCursor + deltaSec * cfg.videoSpeed.toDouble() * MediaWidgetRenderer.TARGET_FPS) % cfg.frameCount
+            val frameIndex = frameCursor.toInt().coerceIn(0, cfg.frameCount - 1)
 
             val rawFrame = getCachedFrame(frameIndex)
             if (rawFrame != null) {
@@ -99,20 +107,22 @@ class MediaWidgetService : Service() {
                 val density = resources.displayMetrics.density
 
                 for (id in ids) {
-                    val sizeInfo = if (refreshSizes || !widgetSizeCache.containsKey(id)) {
+                    val sizeInfo = if (refreshSizes) {
                         computeVideoWidgetSize(manager, id, density).also { widgetSizeCache[id] = it }
                     } else {
-                        widgetSizeCache[id]!!
+                        widgetSizeCache[id] ?: computeVideoWidgetSize(manager, id, density).also {
+                            widgetSizeCache[id] = it
+                        }
                     }
 
-                    val radiusPx = config.cornerRadiusDp * density * sizeInfo.radiusScale
+                    val radiusPx = cfg.cornerRadiusDp * density * sizeInfo.radiusScale
                     val buffers = widgetBuffers.getOrPut(id) { arrayOfNulls(BUFFER_COUNT) }
                     val rendered = MediaWidgetRenderer.renderMediaFrame(
                         source = rawFrame,
                         targetW = sizeInfo.w,
                         targetH = sizeInfo.h,
                         cornerRadiusPx = radiusPx,
-                        cropMode = config.cropMode,
+                        cropMode = cfg.cropMode,
                         reusableTarget = buffers[bufSlot]
                     )
                     buffers[bufSlot] = rendered
@@ -130,7 +140,7 @@ class MediaWidgetService : Service() {
                             manager.partiallyUpdateAppWidget(id, views)
                         }
                     } catch (_: Throwable) {
-                        // Защита от временного переполнения Binder при резком изменении размера виджета
+                        // Защита от временного переполнения Binder при резком изменении размера
                     }
                 }
                 tickCounter++
@@ -169,13 +179,16 @@ class MediaWidgetService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val previousVersion = config.mediaVersion
-        config = MediaWidgetRenderer.loadConfig(this)
+        val loadedConfig = MediaWidgetRenderer.loadConfig(this)
+        config = loadedConfig
 
-        // Обязательно вызываем startForeground сразу, чтобы исключить краш на Android 8-15
-        startAsForeground()
+        // Обязательно вызываем startForeground сразу, чтобы исключить краш на Android 8–15
+        startAsForeground(loadedConfig)
 
         if (intent?.action == ACTION_STOP) {
-            MediaWidgetRenderer.saveConfig(this, config.copy(isPlaying = false))
+            val paused = loadedConfig.copy(isPlaying = false)
+            config = paused
+            MediaWidgetRenderer.saveConfig(this, paused)
             stopSafely()
             return START_NOT_STICKY
         }
@@ -183,21 +196,16 @@ class MediaWidgetService : Service() {
         val manager = AppWidgetManager.getInstance(this)
         val ids = manager.getAppWidgetIds(ComponentName(this, MediaWidgetProvider::class.java))
         if (ids.isEmpty() ||
-            config.mediaType != "video" ||
-            !config.isPlaying ||
-            !MediaWidgetRenderer.hasFrames(this, config.frameCount)
+            loadedConfig.mediaType != "video" ||
+            !loadedConfig.isPlaying ||
+            !MediaWidgetRenderer.hasFrames(this, loadedConfig.frameCount)
         ) {
             stopSafely()
             return START_NOT_STICKY
         }
 
-        if (previousVersion != config.mediaVersion) {
-            frameCache.evictAll()
-            frameCursor = 0.0
-            tickCounter = 0L
-        }
-        widgetSizeCache.clear()
-        resumeLoop()
+        val mediaChanged = previousVersion != loadedConfig.mediaVersion
+        resumeLoop(resetMedia = mediaChanged, clearSizes = true)
         return START_STICKY
     }
 
@@ -208,9 +216,11 @@ class MediaWidgetService : Service() {
             try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
             receiverRegistered = false
         }
-        frameCache.evictAll()
-        widgetBuffers.clear()
-        widgetSizeCache.clear()
+        loopHandler?.post {
+            frameCache.evictAll()
+            widgetBuffers.clear()
+            widgetSizeCache.clear()
+        }
         loopThread?.quitSafely()
         loopThread = null
         loopHandler = null
@@ -231,7 +241,7 @@ class MediaWidgetService : Service() {
         stopSelf()
     }
 
-    private fun startAsForeground() {
+    private fun startAsForeground(cfg: MediaWidgetConfig) {
         createChannelIfNeeded()
         val openPending = MediaWidgetProvider.buildOpenAppPendingIntent(this)
         val stopIntent = Intent(this, MediaWidgetService::class.java).apply { action = ACTION_STOP }
@@ -242,10 +252,10 @@ class MediaWidgetService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val speedText = if (config.videoSpeed % 1f == 0f) {
-            "${config.videoSpeed.toInt()}×"
+        val speedText = if (cfg.videoSpeed % 1f == 0f) {
+            "${cfg.videoSpeed.toInt()}×"
         } else {
-            "${String.format(Locale.US, "%.2f", config.videoSpeed).trimEnd('0').trimEnd('.')}×"
+            "${String.format(Locale.US, "%.2f", cfg.videoSpeed).trimEnd('0').trimEnd('.')}×"
         }
 
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -299,15 +309,24 @@ class MediaWidgetService : Service() {
         }
     }
 
-    private fun resumeLoop() {
-        if (!screenInteractive) return
+    private fun resumeLoop(resetMedia: Boolean, clearSizes: Boolean) {
         val handler = loopHandler ?: return
-        handler.removeCallbacks(frameTickRunnable)
-        isLoopRunning = true
-        isRunning = true
-        lastTickElapsedMs = 0L
-        tickCounter = 0L
-        handler.post(frameTickRunnable)
+        handler.post {
+            handler.removeCallbacks(frameTickRunnable)
+            if (resetMedia) {
+                frameCache.evictAll()
+                frameCursor = 0.0
+            }
+            if (clearSizes) {
+                widgetSizeCache.clear()
+            }
+            if (!screenInteractive) return@post
+            isLoopRunning = true
+            isRunning = true
+            lastTickElapsedMs = 0L
+            tickCounter = 0L
+            handler.post(frameTickRunnable)
+        }
     }
 
     private fun pauseLoop() {
@@ -328,17 +347,28 @@ class MediaWidgetService : Service() {
         density: Float
     ): CachedWidgetSize {
         val options = manager.getAppWidgetOptions(id)
-        val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 220).coerceAtLeast(100)
-        val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceAtLeast(100)
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val rawW = if (isLandscape) {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+        } else {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+        }
+        val rawH = if (isLandscape) {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        } else {
+            options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+        }
+        val widthDp = (if (rawW > 0) rawW else options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 220)).coerceAtLeast(80)
+        val heightDp = (if (rawH > 0) rawH else options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220)).coerceAtLeast(80)
 
-        var w = (widthDp * density).roundToInt().coerceAtLeast(160)
-        var h = (heightDp * density).roundToInt().coerceAtLeast(160)
+        var w = (widthDp * density).roundToInt().coerceAtLeast(140)
+        var h = (heightDp * density).roundToInt().coerceAtLeast(140)
 
         val pixels = w.toFloat() * h.toFloat()
         if (pixels > MAX_VIDEO_PIXELS) {
             val ratio = sqrt(MAX_VIDEO_PIXELS / pixels)
-            w = (w * ratio).roundToInt().coerceAtLeast(120)
-            h = (h * ratio).roundToInt().coerceAtLeast(120)
+            w = (w * ratio).roundToInt().coerceAtLeast(110)
+            h = (h * ratio).roundToInt().coerceAtLeast(110)
         }
         val radiusScale = w.toFloat() / (widthDp * density).coerceAtLeast(1f)
         return CachedWidgetSize(w, h, radiusScale)
