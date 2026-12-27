@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.RemoteViews
 import kotlin.math.roundToInt
@@ -111,16 +112,28 @@ class MediaWidgetProvider : AppWidgetProvider() {
         private fun updateWidget(context: Context, manager: AppWidgetManager, id: Int) {
             val options = manager.getAppWidgetOptions(id)
             val density = context.resources.displayMetrics.density
-            val widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 220).coerceAtLeast(100)
-            val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220).coerceAtLeast(100)
-            var widthPx = (widthDp * density).roundToInt().coerceAtLeast(180)
-            var heightPx = (heightDp * density).roundToInt().coerceAtLeast(180)
+            val isLandscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val rawW = if (isLandscape) {
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+            } else {
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            }
+            val rawH = if (isLandscape) {
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+            } else {
+                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
+            }
+            val widthDp = (if (rawW > 0) rawW else options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 220)).coerceAtLeast(80)
+            val heightDp = (if (rawH > 0) rawH else options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220)).coerceAtLeast(80)
+
+            var widthPx = (widthDp * density).roundToInt().coerceAtLeast(160)
+            var heightPx = (heightDp * density).roundToInt().coerceAtLeast(160)
 
             val pixels = widthPx.toFloat() * heightPx.toFloat()
             if (pixels > MAX_PHOTO_PIXELS) {
                 val ratio = sqrt(MAX_PHOTO_PIXELS / pixels)
-                widthPx = (widthPx * ratio).roundToInt().coerceAtLeast(160)
-                heightPx = (heightPx * ratio).roundToInt().coerceAtLeast(160)
+                widthPx = (widthPx * ratio).roundToInt().coerceAtLeast(140)
+                heightPx = (heightPx * ratio).roundToInt().coerceAtLeast(140)
             }
 
             val cfg = MediaWidgetRenderer.loadConfig(context)
