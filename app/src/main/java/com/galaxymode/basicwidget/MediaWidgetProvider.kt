@@ -80,7 +80,6 @@ class MediaWidgetProvider : AppWidgetProvider() {
                 return
             }
             val cfg = MediaWidgetRenderer.loadConfig(context)
-            // Если видео уже крутится, обновляем настройки в сервисе без моргания на 0-й кадр
             if (cfg.mediaType == "video" &&
                 cfg.isPlaying &&
                 MediaWidgetService.isRunning &&
@@ -142,10 +141,16 @@ class MediaWidgetProvider : AppWidgetProvider() {
 
             val bitmap = when (cfg.mediaType) {
                 "photo" -> {
-                    val photo = MediaWidgetRenderer.loadPhotoBitmap(context)
+                    val photo = if (cfg.removePhotoBg) {
+                        MediaWidgetRenderer.loadPhotoCutoutBitmap(context)
+                            ?: MediaWidgetRenderer.loadPhotoBitmap(context)
+                    } else {
+                        MediaWidgetRenderer.loadPhotoBitmap(context)
+                    }
                     if (photo != null) {
+                        val effectiveRadius = if (cfg.removePhotoBg) 0f else radiusPx
                         val rendered = MediaWidgetRenderer.renderMediaFrame(
-                            photo, widthPx, heightPx, radiusPx, cfg.cropMode
+                            photo, widthPx, heightPx, effectiveRadius, cfg.cropMode
                         )
                         photo.recycle()
                         rendered
