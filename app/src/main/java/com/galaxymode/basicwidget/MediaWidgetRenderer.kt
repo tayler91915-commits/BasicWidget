@@ -25,6 +25,7 @@ data class MediaWidgetConfig(
     val cornerRadiusDp: Float = 26f,    // 0f .. 90f
     val isPlaying: Boolean = true,
     val cropMode: String = "fill",      // "fill" | "fit"
+    val removePhotoBg: Boolean = false, // убрать фон с фото (оставить только объект)
     val frameCount: Int = 0,
     val videoDurationMs: Long = 0L,
     val mediaVersion: Long = 0L
@@ -43,6 +44,7 @@ object MediaWidgetRenderer {
     const val MAX_FRAMES = (MAX_DURATION_MS / 1000L * TARGET_FPS).toInt() // 450 кадров
     private const val PREFS_NAME = "basic_media_widget"
     private const val PHOTO_FILE_NAME = "media_widget_photo.jpg"
+    private const val PHOTO_CUTOUT_FILE_NAME = "media_widget_photo_cutout.png"
     private const val FRAMES_DIR_NAME = "media_widget_frames"
     private const val FRAMES_TMP_DIR_NAME = "media_widget_frames_tmp"
     private const val FRAME_EXTRACT_MAX_SIDE = 540
@@ -56,6 +58,7 @@ object MediaWidgetRenderer {
             .putFloat("cornerRadiusDp", cfg.cornerRadiusDp)
             .putBoolean("isPlaying", cfg.isPlaying)
             .putString("cropMode", cfg.cropMode)
+            .putBoolean("removePhotoBg", cfg.removePhotoBg)
             .putInt("frameCount", cfg.frameCount)
             .putLong("videoDurationMs", cfg.videoDurationMs)
             .putLong("mediaVersion", cfg.mediaVersion)
@@ -70,6 +73,7 @@ object MediaWidgetRenderer {
             cornerRadiusDp = p.getFloat("cornerRadiusDp", 26f).coerceIn(0f, 90f),
             isPlaying = p.getBoolean("isPlaying", true),
             cropMode = p.getString("cropMode", "fill") ?: "fill",
+            removePhotoBg = p.getBoolean("removePhotoBg", false),
             frameCount = p.getInt("frameCount", 0),
             videoDurationMs = p.getLong("videoDurationMs", 0L),
             mediaVersion = p.getLong("mediaVersion", 0L)
@@ -78,12 +82,16 @@ object MediaWidgetRenderer {
 
     fun getPhotoFile(context: Context): File = File(context.filesDir, PHOTO_FILE_NAME)
 
+    fun getPhotoCutoutFile(context: Context): File = File(context.filesDir, PHOTO_CUTOUT_FILE_NAME)
+
     fun getFramesDir(context: Context): File = File(context.filesDir, FRAMES_DIR_NAME)
 
     fun getFrameFile(context: Context, index: Int): File {
         val name = String.format(Locale.US, "frame_%04d.jpg", index)
         return File(getFramesDir(context), name)
     }
+
+    fun hasPhotoCutout(context: Context): Boolean = getPhotoCutoutFile(context).exists()
 
     fun hasFrames(context: Context, expectedCount: Int): Boolean {
         if (expectedCount <= 0) return false
@@ -92,6 +100,7 @@ object MediaWidgetRenderer {
 
     fun clearAllMedia(context: Context) {
         getPhotoFile(context).delete()
+        getPhotoCutoutFile(context).delete()
         getFramesDir(context).deleteRecursively()
         File(context.filesDir, FRAMES_TMP_DIR_NAME).deleteRecursively()
     }
@@ -99,6 +108,67 @@ object MediaWidgetRenderer {
     fun loadPhotoBitmap(context: Context): Bitmap? {
         val file = getPhotoFile(context)
         return if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+    }
+
+    fun loadPhotoCutoutBitmap(context: Context): Bitmap? {
+        val file = getPhotoCutoutFile(context)
+        return if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+    }
+
+    fun savePhotoCutout(context: Context, bitmap: Bitmap): Boolean {
+        val dest = getPhotoCutoutFile(context)
+        return try {
+            dest.outputStream().use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            dest.exists() && dest.length() > 0L
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun trimTransparentBounds(source: Bitmap): Bitmap? {
+        val w = source.width
+        val h = source.height
+        if (w <= 0 || h <= 0) return null
+
+        val pixels = IntArray(w * h)
+        source.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+
+        for (y in 0 until h) {
+            val rowOffset = y * w
+            for (x in 0 until w) {
+                if ((pixels[rowOffset + x] ushr 24) > 20) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+
+        if (maxX < minX || maxY < minY) return null
+
+        val cw = maxX - minX + 1
+        val ch = maxY - minY + 1
+        val pad = (max(cw, ch) * 0.02f).roundToInt()
+        val x0 = (minX - pad).coerceAtLeast(0)
+        val y0 = (minY - pad).coerceAtLeast(0)
+        val x1 = (maxX + pad + 1).coerceAtMost(w)
+        val y1 = (maxY + pad + 1).coerceAtMost(h)
+
+        return Bitmap.createBitmap(
+            source,
+            x0,
+            y0,
+            (x1 - x0).coerceAtLeast(1),
+            (y1 - y0).coerceAtLeast(1)
+        )
     }
 
     fun loadFrameBitmap(context: Context, index: Int): Bitmap? {
@@ -148,6 +218,7 @@ object MediaWidgetRenderer {
                 processed.compress(Bitmap.CompressFormat.JPEG, 92, out)
             }
             processed.recycle()
+            getPhotoCutoutFile(context).delete()
             getFramesDir(context).deleteRecursively()
             dest.exists() && dest.length() > 0L
         } catch (_: Exception) {
@@ -284,6 +355,7 @@ object MediaWidgetRenderer {
                 tmpDir.deleteRecursively()
             }
             getPhotoFile(context).delete()
+            getPhotoCutoutFile(context).delete()
 
             val effectiveDurationMs = ((savedCount * 1000L) / TARGET_FPS).coerceAtLeast(33L)
             return MediaExtractionResult(savedCount, effectiveDurationMs)
