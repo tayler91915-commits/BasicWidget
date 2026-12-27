@@ -28,9 +28,7 @@ data class WidgetConfig(
     val useGradient: Boolean = true,
     val colorStart: Int = Color.WHITE,
     val colorEnd: Int = Color.parseColor("#B8C6DB"),
-    val subjectInFront: Boolean = true,
-    val showBackground: Boolean = true,
-    val showSubject: Boolean = true
+    val subjectInFront: Boolean = true
 )
 
 object WidgetRenderer {
@@ -114,10 +112,6 @@ object WidgetRenderer {
         return if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
     }
 
-    fun hasBitmap(context: Context, name: String): Boolean {
-        return File(context.filesDir, name).exists()
-    }
-
     fun deleteBitmap(context: Context, name: String) {
         val file = File(context.filesDir, name)
         if (file.exists()) file.delete()
@@ -139,8 +133,6 @@ object WidgetRenderer {
             .putInt("colorStart", cfg.colorStart)
             .putInt("colorEnd", cfg.colorEnd)
             .putBoolean("subjectInFront", cfg.subjectInFront)
-            .putBoolean("showBackground", cfg.showBackground)
-            .putBoolean("showSubject", cfg.showSubject)
             .apply()
     }
 
@@ -159,9 +151,7 @@ object WidgetRenderer {
             useGradient = p.getBoolean("gradient", true),
             colorStart = p.getInt("colorStart", Color.WHITE),
             colorEnd = p.getInt("colorEnd", Color.parseColor("#B8C6DB")),
-            subjectInFront = p.getBoolean("subjectInFront", true),
-            showBackground = p.getBoolean("showBackground", true),
-            showSubject = p.getBoolean("showSubject", true)
+            subjectInFront = p.getBoolean("subjectInFront", true)
         )
     }
 
@@ -207,17 +197,14 @@ object WidgetRenderer {
 
         val bgPhoto = loadBitmap(context, "bg_photo.png")
         val subjectPhoto = loadBitmap(context, "subject_photo.png")
-        val activeBgPhoto = if (includeBackgroundPhoto && cfg.showBackground) bgPhoto else null
 
-        if (activeBgPhoto != null) {
-            canvas.drawBitmap(activeBgPhoto, null, Rect(0, 0, w, h), null)
+        if (includeBackgroundPhoto && bgPhoto != null) {
+            canvas.drawBitmap(bgPhoto, null, Rect(0, 0, w, h), null)
         }
 
         fun drawSubject() {
-            if (cfg.showSubject) {
-                subjectPhoto?.let {
-                    canvas.drawBitmap(it, null, Rect(0, 0, w, h), null)
-                }
+            subjectPhoto?.let {
+                canvas.drawBitmap(it, null, Rect(0, 0, w, h), null)
             }
         }
 
@@ -267,7 +254,7 @@ object WidgetRenderer {
                 val scaledStroke = (cfg.strokeWidth * scaleFactor).coerceAtLeast(0f)
 
                 val glassLayer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
-                if (activeBgPhoto != null) {
+                if (bgPhoto != null) {
                     val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         style = Paint.Style.FILL
                         color = Color.WHITE
@@ -288,7 +275,7 @@ object WidgetRenderer {
                     }
                     val dx = (w * 0.025f).toInt()
                     val dy = (h * 0.025f).toInt()
-                    canvas.drawBitmap(activeBgPhoto, null, Rect(-dx, -dy, w + dx, h + dy), refractPaint)
+                    canvas.drawBitmap(bgPhoto, null, Rect(-dx, -dy, w + dx, h + dy), refractPaint)
 
                     if (cfg.fillAlpha > 0.005f) {
                         val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
