@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,10 +43,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,7 +88,11 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = false
         }
 
-        val initialSection = if (intent?.getStringExtra("open_section") == "media") 1 else 0
+        val initialSection = when (intent?.getStringExtra("open_section")) {
+            "media" -> 1
+            "schedule" -> 2
+            else -> 0
+        }
 
         setContent {
             val minimalScheme = darkColorScheme(
@@ -198,7 +206,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
             }
         }
 
-        // Переключатель независимых разделов: каждый раздел = отдельный виджет
+        // Переключатель 3 независимых разделов (каждый раздел = отдельный виджет)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -209,8 +217,9 @@ fun BasicWidgetApp(initialSection: Int = 0) {
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             listOf(
-                0 to ("Часы" to 0.72f),
-                1 to ("Виджет - фото/видео" to 1.38f)
+                0 to ("Часы" to 0.78f),
+                1 to ("Фото/Видео" to 1.08f),
+                2 to ("Расписание" to 1.08f)
             ).forEach { (sectionId, meta) ->
                 val (label, weight) = meta
                 val selected = activeSection == sectionId
@@ -228,7 +237,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
                         .clip(RoundedCornerShape(11.dp))
                         .background(bgColor)
                         .clickable { activeSection = sectionId }
-                        .padding(vertical = 8.dp, horizontal = 6.dp),
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -246,10 +255,10 @@ fun BasicWidgetApp(initialSection: Int = 0) {
 
         Spacer(Modifier.height(12.dp))
 
-        if (activeSection == 0) {
-            ClockWidgetSection(modifier = Modifier.weight(1f))
-        } else {
-            MediaWidgetSection(modifier = Modifier.weight(1f))
+        when (activeSection) {
+            0 -> ClockWidgetSection(modifier = Modifier.weight(1f))
+            1 -> MediaWidgetSection(modifier = Modifier.weight(1f))
+            else -> ScheduleWidgetSection(modifier = Modifier.weight(1f))
         }
     }
 
@@ -380,7 +389,6 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Предпросмотр виджета часов
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -447,7 +455,6 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(12.dp))
 
-        // Вкладки настроек часов
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -543,7 +550,7 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
 
     var mediaConfig by remember { mutableStateOf(MediaWidgetRenderer.loadConfig(context)) }
     var isProcessing by remember { mutableStateOf(false) }
-    var processProgress by remember { mutableFloatStateOf(-1f) } // < 0f = круговой индикатор
+    var processProgress by remember { mutableFloatStateOf(-1f) }
     var processStatusText by remember { mutableStateOf("") }
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
@@ -561,7 +568,6 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
         frameCache.evictAll()
     }
 
-    // Загрузка фото (оригинала или вырезанного объекта) либо первого кадра видео на паузе
     LaunchedEffect(
         mediaConfig.mediaType,
         mediaConfig.mediaVersion,
@@ -592,7 +598,6 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
         }
     }
 
-    // Живое превью 30 FPS с мгновенным откликом на изменение скорости
     val currentSpeed by rememberUpdatedState(mediaConfig.videoSpeed)
     LaunchedEffect(
         mediaConfig.mediaType,
@@ -784,7 +789,6 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
     val previewBoxCorner = if (isCutoutPhoto) 26.dp else mediaConfig.cornerRadiusDp.dp
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Предпросмотр отдельного фото/видео виджета
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -883,7 +887,6 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(10.dp))
 
-        // Панель быстрых действий под превью
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -921,7 +924,6 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(12.dp))
 
-        // Прокручиваемые настройки раздела
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -939,7 +941,6 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Для фото: карточка удаления фона (остаётся только главный объект)
             if (mediaConfig.mediaType == "photo") {
                 MinimalSection {
                     MinimalSwitchRow(
@@ -960,7 +961,6 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Для видео (и пустого состояния): управление скоростью
             if (mediaConfig.mediaType != "photo") {
                 MinimalSection {
                     Row(
@@ -1035,7 +1035,6 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
                 }
             }
 
-            // Внешний вид виджета
             MinimalSection {
                 if (!isCutoutPhoto) {
                     MinimalSlider(
@@ -1139,7 +1138,6 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(8.dp))
         }
 
-        // Закреплённая кнопка применения
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1187,6 +1185,603 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+
+    var scheduleConfig by remember { mutableStateOf(ScheduleWidgetRenderer.loadConfig(context)) }
+    var activeTab by remember { mutableIntStateOf(0) }
+
+    val previewBitmap = remember(scheduleConfig) {
+        ScheduleWidgetRenderer.render(context, 900, 560, scheduleConfig, radiusScale = 1f)
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Живой предпросмотр плавающего стеклянного виджета расписания
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(204.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            // Фоновая подложка, чтобы чётко видеть эффект полупрозрачного плавающего стекла
+            GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
+
+            Image(
+                bitmap = previewBitmap.asImageBitmap(),
+                contentDescription = "Предпросмотр виджета расписания",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                contentScale = ContentScale.Fit
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Вкладки раздела Расписание
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(SurfaceCard)
+                .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("События", "Шрифт", "Стиль").forEachIndexed { index, title ->
+                val selected = activeTab == index
+                val bgColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else Color.Transparent,
+                    label = "schedTabBg"
+                )
+                val txtColor by animateColorAsState(
+                    targetValue = if (selected) Color.Black else TextSecondary,
+                    label = "schedTabTxt"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bgColor)
+                        .clickable { activeTab = index }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = title,
+                        color = txtColor,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (activeTab) {
+                0 -> ScheduleEventsTab(scheduleConfig) { scheduleConfig = it }
+                1 -> ScheduleFontTab(scheduleConfig) { scheduleConfig = it }
+                2 -> ScheduleStyleTab(scheduleConfig) { scheduleConfig = it }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        // Кнопка применения к виджету расписания
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 14.dp)
+        ) {
+            Button(
+                onClick = {
+                    ScheduleWidgetRenderer.saveConfig(context, scheduleConfig)
+                    ScheduleWidgetProvider.updateAll(context)
+                    val msg = if (ScheduleWidgetProvider.hasActiveWidgets(context)) {
+                        "Виджет расписания обновлён"
+                    } else {
+                        "Сохранено! Добавь виджет «Basic Widget — Расписание» на рабочий стол"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color.Black
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+            ) {
+                Text(
+                    text = "Применить к виджету",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassPreviewBackdrop(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF0E1320), Color(0xFF191528), Color(0xFF0C1720)),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height)
+            )
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x5538BDF8), Color.Transparent),
+                center = Offset(size.width * 0.22f, size.height * 0.28f),
+                radius = size.width * 0.36f
+            ),
+            radius = size.width * 0.36f,
+            center = Offset(size.width * 0.22f, size.height * 0.28f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x55A78BFA), Color.Transparent),
+                center = Offset(size.width * 0.78f, size.height * 0.74f),
+                radius = size.width * 0.40f
+            ),
+            radius = size.width * 0.40f,
+            center = Offset(size.width * 0.78f, size.height * 0.74f)
+        )
+    }
+}
+
+@Composable
+private fun ScheduleEventsTab(
+    config: ScheduleWidgetConfig,
+    onUpdate: (ScheduleWidgetConfig) -> Unit
+) {
+    val canAddMore = config.items.size < ScheduleWidgetRenderer.MAX_ITEMS
+
+    MinimalSection {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Событие",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1.55f)
+                )
+                Text(
+                    text = "Время",
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(0.85f)
+                )
+            }
+            Text(
+                text = "${config.items.size} / ${ScheduleWidgetRenderer.MAX_ITEMS}",
+                color = TextMuted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 6.dp)
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            config.items.forEachIndexed { index, item ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Левая строка — название события
+                    MinimalTextInput(
+                        value = item.title,
+                        placeholder = if (index == 0) "Урок математики" else "Событие ${index + 1}",
+                        modifier = Modifier.weight(1.55f),
+                        onValueChange = { newTitle ->
+                            val updated = config.items.toMutableList()
+                            updated[index] = item.copy(title = newTitle)
+                            onUpdate(config.copy(items = updated))
+                        }
+                    )
+
+                    // Правая строка — время события слева
+                    MinimalTextInput(
+                        value = item.time,
+                        placeholder = "08:30",
+                        modifier = Modifier.weight(0.85f),
+                        onValueChange = { newTime ->
+                            val updated = config.items.toMutableList()
+                            updated[index] = item.copy(time = newTime)
+                            onUpdate(config.copy(items = updated))
+                        }
+                    )
+
+                    // Кнопка удаления или очистки строки
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SurfaceElevated)
+                            .border(1.dp, Hairline, RoundedCornerShape(10.dp))
+                            .clickable {
+                                if (config.items.size > 1) {
+                                    val updated = config.items.toMutableList()
+                                    updated.removeAt(index)
+                                    onUpdate(config.copy(items = updated))
+                                } else {
+                                    onUpdate(config.copy(items = listOf(ScheduleItem("", ""))))
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "×",
+                            color = TextSecondary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // Кнопка (+) снизу строк для добавления новой рабочей строки (до 15)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (canAddMore) SurfaceElevated else SurfaceElevated.copy(alpha = 0.45f))
+                .border(
+                    width = 1.dp,
+                    color = if (canAddMore) Color.White.copy(alpha = 0.16f) else Hairline,
+                    shape = RoundedCornerShape(14.dp)
+                )
+                .clickable(enabled = canAddMore) {
+                    val updated = config.items.toMutableList()
+                    updated.add(ScheduleItem("", ""))
+                    onUpdate(config.copy(items = updated))
+                }
+                .padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (canAddMore) "+  Добавить строку" else "Достигнут предел (15 строк)",
+                color = if (canAddMore) TextPrimary else TextMuted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(SurfaceCard.copy(alpha = 0.6f))
+            .border(1.dp, Hairline, RoundedCornerShape(18.dp))
+            .padding(14.dp)
+    ) {
+        Text(
+            text = "Размер прямоугольника расписания свободно меняется на рабочем столе долгим нажатием.",
+            color = TextMuted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp
+        )
+    }
+}
+
+@Composable
+private fun MinimalTextInput(
+    value: String,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    onValueChange: (String) -> Unit
+) {
+    Box(
+        modifier = modifier
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(SurfaceElevated)
+            .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+            .padding(horizontal = 11.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                color = TextMuted,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            cursorBrush = SolidColor(Color.White),
+            textStyle = TextStyle(
+                color = TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Normal
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun ScheduleFontTab(
+    config: ScheduleWidgetConfig,
+    onUpdate: (ScheduleWidgetConfig) -> Unit
+) {
+    val context = LocalContext.current
+    var editingTime by remember { mutableStateOf(false) }
+
+    val selectedFontId = if (editingTime) config.timeFontId else config.textFontId
+    val selectedWeight = if (editingTime) config.timeWeight else config.textWeight
+    val selectedItalic = if (editingTime) config.timeItalic else config.textItalic
+    val sampleText = if (editingTime) "08:30" else "Урок"
+    val rows = remember { ScheduleWidgetRenderer.FONT_PRESETS.chunked(3) }
+
+    MinimalSection {
+        // Выбор цели: текст событий или время
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(false to "Текст событий", true to "Время").forEach { (isTime, label) ->
+                val active = editingTime == isTime
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) Color.White else SurfaceElevated)
+                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp))
+                        .clickable { editingTime = isTime }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.Black else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        // Начертание: Тонкий / Обычный / Жирный
+        Text("Начертание", color = TextSecondary, fontSize = 12.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                "thin" to "Тонкий",
+                "regular" to "Обычный",
+                "bold" to "Жирный"
+            ).forEach { (weightId, label) ->
+                val active = selectedWeight == weightId
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (active) Color.White else SurfaceElevated)
+                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp))
+                        .clickable {
+                            onUpdate(
+                                if (editingTime) config.copy(timeWeight = weightId)
+                                else config.copy(textWeight = weightId)
+                            )
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.Black else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        // Переключатель Курсива
+        MinimalSwitchRow(
+            title = if (editingTime) "Курсив для времени" else "Курсив для текста",
+            checked = selectedItalic,
+            onCheckedChange = { checked ->
+                onUpdate(
+                    if (editingTime) config.copy(timeItalic = checked)
+                    else config.copy(textItalic = checked)
+                )
+            }
+        )
+    }
+
+    // Сетка из 18 кириллических шрифтов
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        rows.forEach { rowPresets ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                rowPresets.forEach { preset ->
+                    val selected = selectedFontId == preset.id
+                    val resolved = remember(preset.id, selectedWeight) {
+                        ScheduleWidgetRenderer.resolveFont(context, preset.id, selectedWeight)
+                    }
+                    val fontFamily = remember(resolved.typeface) {
+                        FontFamily(resolved.typeface)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(78.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (selected) Color.White else SurfaceCard)
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) Color.White else Hairline,
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .clickable {
+                                onUpdate(
+                                    if (editingTime) config.copy(timeFontId = preset.id)
+                                    else config.copy(textFontId = preset.id)
+                                )
+                            }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = sampleText,
+                                fontFamily = fontFamily,
+                                fontStyle = if (selectedItalic) FontStyle.Italic else FontStyle.Normal,
+                                fontWeight = if (resolved.needsFakeBold) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) Color.Black else TextPrimary,
+                                fontSize = if (preset.id in listOf("unbounded", "jetbrains", "ibmplex")) 15.sp else 18.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
+                        Text(
+                            text = preset.title,
+                            color = if (selected) Color.Black.copy(alpha = 0.65f) else TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                repeat(3 - rowPresets.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScheduleStyleTab(
+    config: ScheduleWidgetConfig,
+    onUpdate: (ScheduleWidgetConfig) -> Unit
+) {
+    val glassPalette = listOf(
+        AndroidColor.WHITE,
+        AndroidColor.parseColor("#CBD5E1"),
+        AndroidColor.parseColor("#0B0B0F"),
+        AndroidColor.parseColor("#1E293B"),
+        AndroidColor.parseColor("#38BDF8"),
+        AndroidColor.parseColor("#2563EB"),
+        AndroidColor.parseColor("#8B5CF6"),
+        AndroidColor.parseColor("#EC4899"),
+        AndroidColor.parseColor("#10B981"),
+        AndroidColor.parseColor("#14B8A6"),
+        AndroidColor.parseColor("#F59E0B"),
+        AndroidColor.parseColor("#EF4444")
+    )
+
+    val textPalette = listOf(
+        AndroidColor.WHITE,
+        AndroidColor.parseColor("#CBD5E1"),
+        AndroidColor.parseColor("#FDE68A"),
+        AndroidColor.parseColor("#67E8F9"),
+        AndroidColor.parseColor("#38BDF8"),
+        AndroidColor.parseColor("#A78BFA"),
+        AndroidColor.parseColor("#FB7185"),
+        AndroidColor.parseColor("#34D399"),
+        AndroidColor.parseColor("#1E293B"),
+        AndroidColor.parseColor("#0B0B0F")
+    )
+
+    MinimalSection {
+        ColorSwatchRow(
+            label = "Цвет прямоугольника (стекла)",
+            palette = glassPalette,
+            selectedColor = config.rectColor,
+            onSelect = { onUpdate(config.copy(rectColor = it)) }
+        )
+
+        MinimalSlider(
+            label = "Плотность стекла",
+            valueText = "${(config.glassAlpha * 100).roundToInt()}%",
+            value = config.glassAlpha,
+            range = 0.08f..0.75f,
+            onValueChange = { onUpdate(config.copy(glassAlpha = it)) }
+        )
+
+        MinimalSlider(
+            label = "Скругление углов",
+            valueText = "${config.cornerRadiusDp.roundToInt()} dp",
+            value = config.cornerRadiusDp,
+            range = 4f..36f,
+            onValueChange = { onUpdate(config.copy(cornerRadiusDp = it)) }
+        )
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        MinimalSwitchRow(
+            title = "Тонкие разделители строк",
+            checked = config.showDividers,
+            onCheckedChange = { onUpdate(config.copy(showDividers = it)) }
+        )
+    }
+
+    MinimalSection {
+        ColorSwatchRow(
+            label = "Цвет текста событий",
+            palette = textPalette,
+            selectedColor = config.textColor,
+            onSelect = { onUpdate(config.copy(textColor = it)) }
+        )
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        ColorSwatchRow(
+            label = "Цвет времени",
+            palette = textPalette,
+            selectedColor = config.timeColor,
+            onSelect = { onUpdate(config.copy(timeColor = it)) }
+        )
     }
 }
 
