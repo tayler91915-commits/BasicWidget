@@ -85,7 +85,7 @@ jobs:
           copy_file "." "ScheduleWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ScheduleWidgetProvider.kt"
           copy_file "." "MainActivity.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
 
-          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "ScheduleWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
+          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "MY_PACKAGE_REPLACED" clean_app/src/main/AndroidManifest.xml; then
             cat << 'EOF' > clean_app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -121,6 +121,7 @@ jobs:
                           <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                           <action android:name="android.intent.action.BOOT_COMPLETED" />
                           <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                       </intent-filter>
                       <meta-data android:name="android.appwidget.provider" android:resource="@xml/basic_widget_info" />
                   </receiver>
@@ -132,6 +133,7 @@ jobs:
                           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                           <action android:name="android.intent.action.BOOT_COMPLETED" />
                           <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                       </intent-filter>
                       <meta-data android:name="android.appwidget.provider" android:resource="@xml/media_widget_info" />
                   </receiver>
@@ -143,6 +145,7 @@ jobs:
                           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                           <action android:name="android.intent.action.BOOT_COMPLETED" />
                           <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                       </intent-filter>
                       <meta-data android:name="android.appwidget.provider" android:resource="@xml/schedule_widget_info" />
                   </receiver>
@@ -157,7 +160,7 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "UPDATED AndroidManifest.xml WITH SCHEDULE WIDGET"
+            echo "UPDATED AndroidManifest.xml WITH MY_PACKAGE_REPLACED"
           fi
 
           if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ]; then
@@ -223,7 +226,7 @@ jobs:
               android:minHeight="110dp"
               android:targetCellWidth="4"
               android:targetCellHeight="3"
-              android:updatePeriodMillis="0"
+              android:updatePeriodMillis="1800000"
               android:initialLayout="@layout/schedule_widget_layout"
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen" />
@@ -268,7 +271,7 @@ jobs:
             url=$(curl -sL --retry 1 --max-time 12 -A "curl/7.81.0" "https://fonts.googleapis.com/css2?family=${family}" | grep -oE 'https://[^)]+\.ttf' | tail -n 1)
             if [ -n "$url" ]; then
               curl -sL --retry 1 --max-time 12 "$url" -o "$dest"
-              if [ -f "$dest" ] && [ "$(wc -c < "$dest")" -gt 2000 ]; then
+              if [ -f "$dest" ] && [ "$(wc -c < "$dest")" -gt 2000 ] && ! grep -qi "<html" "$dest"; then
                 echo "FONT OK: ${file}"
               else
                 rm -f "$dest"
