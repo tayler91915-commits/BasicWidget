@@ -76,6 +76,7 @@ private val TextMuted = Color(0xFF5D6270)
 private val StatusGreen = Color(0xFF34D399)
 private val StatusAmber = Color(0xFFFBBF24)
 private val DangerTint = Color(0xFFFB7185)
+private val WeekendRed = Color(0xFFFF4554)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -146,7 +147,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
     var showSystemDialog by remember { mutableStateOf(false) }
     var bgReady by remember { mutableStateOf(isBackgroundReady(context)) }
 
-    // Автообновление всех установленных виджетов при открытии приложения (лечит кэш One UI после апдейта APK)
+    // Автообновление всех установленных виджетов при открытии приложения
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             try { ClockWidgetProvider.updateAll(context) } catch (_: Throwable) {}
@@ -295,7 +296,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Для точного хода часов и плавного воспроизведения видеовиджета (30 FPS) нужны два разрешения:",
+                        text = "Для точного хода часов, смены расписания в 00:00 и плавного видеовиджета (30 FPS) нужны два разрешения:",
                         color = TextSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
@@ -1201,18 +1202,27 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
 private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
     val context = LocalContext.current
 
+    val todayIndex = remember { ScheduleWidgetRenderer.getCurrentDayIndex() }
+    var selectedDay by rememberSaveable { mutableIntStateOf(todayIndex) }
     var scheduleConfig by remember { mutableStateOf(ScheduleWidgetRenderer.loadConfig(context)) }
     var activeTab by remember { mutableIntStateOf(0) }
 
-    val previewBitmap = remember(scheduleConfig) {
-        ScheduleWidgetRenderer.render(context, 900, 560, scheduleConfig, radiusScale = 1f)
+    val previewBitmap = remember(scheduleConfig, selectedDay) {
+        ScheduleWidgetRenderer.render(
+            context = context,
+            width = 900,
+            height = 560,
+            cfg = scheduleConfig,
+            radiusScale = 1f,
+            dayIndex = selectedDay
+        )
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(204.dp)
+                .height(190.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center
@@ -1229,7 +1239,82 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
             )
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+
+        // Кнопки дней недели: Пн–Пт (нейтральные), Сб и Вс (красные)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            ScheduleWidgetRenderer.DAYS_SHORT.forEachIndexed { dayIdx, label ->
+                val isWeekend = dayIdx >= 5
+                val isSelected = selectedDay == dayIdx
+                val isToday = todayIndex == dayIdx
+
+                val bgColor by animateColorAsState(
+                    targetValue = when {
+                        isSelected && isWeekend -> WeekendRed
+                        isSelected -> Color.White
+                        isWeekend -> WeekendRed.copy(alpha = 0.14f)
+                        else -> SurfaceCard
+                    },
+                    label = "dayBg"
+                )
+                val borderColor = when {
+                    isSelected && isWeekend -> WeekendRed
+                    isSelected -> Color.White
+                    isWeekend -> WeekendRed.copy(alpha = 0.45f)
+                    else -> Hairline
+                }
+                val txtColor by animateColorAsState(
+                    targetValue = when {
+                        isSelected && isWeekend -> Color.White
+                        isSelected -> Color.Black
+                        isWeekend -> WeekendRed
+                        else -> TextSecondary
+                    },
+                    label = "dayTxt"
+                )
+                val dotColor = when {
+                    isSelected && isWeekend -> Color.White
+                    isSelected -> Color.Black
+                    isWeekend -> WeekendRed
+                    else -> Color.White.copy(alpha = 0.65f)
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bgColor)
+                        .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+                        .clickable { selectedDay = dayIdx },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = txtColor,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected || isWeekend) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    if (isToday) {
+                        Spacer(Modifier.height(2.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
 
         Row(
             modifier = Modifier
@@ -1278,7 +1363,7 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (activeTab) {
-                0 -> ScheduleEventsTab(scheduleConfig) { scheduleConfig = it }
+                0 -> ScheduleEventsTab(scheduleConfig, selectedDay) { scheduleConfig = it }
                 1 -> ScheduleFontTab(scheduleConfig) { scheduleConfig = it }
                 2 -> ScheduleStyleTab(scheduleConfig) { scheduleConfig = it }
             }
@@ -1294,8 +1379,9 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
                 onClick = {
                     ScheduleWidgetRenderer.saveConfig(context, scheduleConfig)
                     ScheduleWidgetProvider.updateAll(context)
+                    val todayShort = ScheduleWidgetRenderer.DAYS_SHORT[ScheduleWidgetRenderer.getCurrentDayIndex()]
                     val msg = if (ScheduleWidgetProvider.hasActiveWidgets(context)) {
-                        "Виджет расписания обновлён"
+                        "Расписание сохранено (на виджете — $todayShort, автосмена в 00:00)"
                     } else {
                         "Сохранено! Добавь виджет «Basic Widget — Расписание» на рабочий стол"
                     }
@@ -1356,9 +1442,13 @@ private fun GlassPreviewBackdrop(modifier: Modifier = Modifier) {
 @Composable
 private fun ScheduleEventsTab(
     config: ScheduleWidgetConfig,
+    selectedDay: Int,
     onUpdate: (ScheduleWidgetConfig) -> Unit
 ) {
-    val canAddMore = config.items.size < ScheduleWidgetRenderer.MAX_ITEMS
+    val dayItems = config.itemsForDay(selectedDay)
+    val canAddMore = dayItems.size < ScheduleWidgetRenderer.MAX_ITEMS
+    val isWeekend = selectedDay >= 5
+    val dayTitle = ScheduleWidgetRenderer.DAYS_FULL[selectedDay.coerceIn(0, 6)]
 
     MinimalSection {
         Row(
@@ -1366,95 +1456,100 @@ private fun ScheduleEventsTab(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "Событие",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1.55f)
-                )
-                Text(
-                    text = "Время",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(0.85f)
-                )
-            }
             Text(
-                text = "${config.items.size} / ${ScheduleWidgetRenderer.MAX_ITEMS}",
+                text = dayTitle,
+                color = if (isWeekend) WeekendRed else TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "${dayItems.size} / ${ScheduleWidgetRenderer.MAX_ITEMS}",
                 color = TextMuted,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 6.dp)
+                fontWeight = FontWeight.Medium
             )
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            config.items.forEachIndexed { index, item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Левая строка — название события
-                    MinimalTextInput(
-                        value = item.title,
-                        placeholder = "Событие",
-                        modifier = Modifier.weight(1.55f),
-                        onValueChange = { newTitle ->
-                            val updated = config.items.toMutableList()
-                            updated[index] = item.copy(title = newTitle)
-                            onUpdate(config.copy(items = updated))
-                        }
-                    )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Событие",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1.55f)
+            )
+            Text(
+                text = "Время",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(0.85f)
+            )
+            Spacer(Modifier.width(34.dp))
+        }
 
-                    // Правая строка — время события слева
-                    MinimalTextInput(
-                        value = item.time,
-                        placeholder = "08:30",
-                        modifier = Modifier.weight(0.85f),
-                        onValueChange = { newTime ->
-                            val updated = config.items.toMutableList()
-                            updated[index] = item.copy(time = newTime)
-                            onUpdate(config.copy(items = updated))
-                        }
-                    )
-
-                    // Кнопка удаления или очистки строки
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(SurfaceElevated)
-                            .border(1.dp, Hairline, RoundedCornerShape(10.dp))
-                            .clickable {
-                                if (config.items.size > 1) {
-                                    val updated = config.items.toMutableList()
-                                    updated.removeAt(index)
-                                    onUpdate(config.copy(items = updated))
-                                } else {
-                                    onUpdate(config.copy(items = listOf(ScheduleItem("", ""))))
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+        key(selectedDay) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                dayItems.forEachIndexed { index, item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "×",
-                            color = TextSecondary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium
+                        MinimalTextInput(
+                            value = item.title,
+                            placeholder = "Событие",
+                            modifier = Modifier.weight(1.55f),
+                            onValueChange = { newTitle ->
+                                val updated = dayItems.toMutableList()
+                                updated[index] = item.copy(title = newTitle)
+                                onUpdate(config.withDayItems(selectedDay, updated))
+                            }
                         )
+
+                        MinimalTextInput(
+                            value = item.time,
+                            placeholder = "08:30",
+                            modifier = Modifier.weight(0.85f),
+                            onValueChange = { newTime ->
+                                val updated = dayItems.toMutableList()
+                                updated[index] = item.copy(time = newTime)
+                                onUpdate(config.withDayItems(selectedDay, updated))
+                            }
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SurfaceElevated)
+                                .border(1.dp, Hairline, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (dayItems.size > 1) {
+                                        val updated = dayItems.toMutableList()
+                                        updated.removeAt(index)
+                                        onUpdate(config.withDayItems(selectedDay, updated))
+                                    } else {
+                                        onUpdate(config.withDayItems(selectedDay, listOf(ScheduleItem("", ""))))
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "×",
+                                color = TextSecondary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Кнопка (+) снизу строк для добавления новой рабочей строки (до 15)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1466,9 +1561,9 @@ private fun ScheduleEventsTab(
                     shape = RoundedCornerShape(14.dp)
                 )
                 .clickable(enabled = canAddMore) {
-                    val updated = config.items.toMutableList()
+                    val updated = dayItems.toMutableList()
                     updated.add(ScheduleItem("", ""))
-                    onUpdate(config.copy(items = updated))
+                    onUpdate(config.withDayItems(selectedDay, updated))
                 }
                 .padding(vertical = 11.dp),
             contentAlignment = Alignment.Center
@@ -1491,7 +1586,7 @@ private fun ScheduleEventsTab(
             .padding(14.dp)
     ) {
         Text(
-            text = "Размер прямоугольника расписания свободно меняется на рабочем столе долгим нажатием.",
+            text = "Для каждого дня недели сохраняется своё расписание. Виджет автоматически переключается при наступлении нового дня в 00:00.",
             color = TextMuted,
             fontSize = 12.sp,
             lineHeight = 17.sp
