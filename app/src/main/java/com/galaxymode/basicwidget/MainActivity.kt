@@ -146,6 +146,15 @@ fun BasicWidgetApp(initialSection: Int = 0) {
     var showSystemDialog by remember { mutableStateOf(false) }
     var bgReady by remember { mutableStateOf(isBackgroundReady(context)) }
 
+    // Автообновление всех установленных виджетов при открытии приложения (лечит кэш One UI после апдейта APK)
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            try { ClockWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+            try { MediaWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+            try { ScheduleWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1200,7 +1209,6 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Живой предпросмотр плавающего стеклянного виджета расписания
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1209,7 +1217,6 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
                 .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center
         ) {
-            // Фоновая подложка, чтобы чётко видеть эффект полупрозрачного плавающего стекла
             GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
 
             Image(
@@ -1224,7 +1231,6 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(12.dp))
 
-        // Вкладки раздела Расписание
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1279,7 +1285,6 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(8.dp))
         }
 
-        // Кнопка применения к виджету расписания
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1399,7 +1404,7 @@ private fun ScheduleEventsTab(
                     // Левая строка — название события
                     MinimalTextInput(
                         value = item.title,
-                        placeholder = if (index == 0) "Урок математики" else "Событие ${index + 1}",
+                        placeholder = "Событие",
                         modifier = Modifier.weight(1.55f),
                         onValueChange = { newTitle ->
                             val updated = config.items.toMutableList()
@@ -1545,11 +1550,10 @@ private fun ScheduleFontTab(
     val selectedFontId = if (editingTime) config.timeFontId else config.textFontId
     val selectedWeight = if (editingTime) config.timeWeight else config.textWeight
     val selectedItalic = if (editingTime) config.timeItalic else config.textItalic
-    val sampleText = if (editingTime) "08:30" else "Урок"
+    val sampleText = if (editingTime) "08:30" else "Текст"
     val rows = remember { ScheduleWidgetRenderer.FONT_PRESETS.chunked(3) }
 
     MinimalSection {
-        // Выбор цели: текст событий или время
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1578,7 +1582,6 @@ private fun ScheduleFontTab(
 
         HorizontalDivider(color = Hairline, thickness = 1.dp)
 
-        // Начертание: Тонкий / Обычный / Жирный
         Text("Начертание", color = TextSecondary, fontSize = 12.sp)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1615,7 +1618,6 @@ private fun ScheduleFontTab(
             }
         }
 
-        // Переключатель Курсива
         MinimalSwitchRow(
             title = if (editingTime) "Курсив для времени" else "Курсив для текста",
             checked = selectedItalic,
@@ -1628,7 +1630,6 @@ private fun ScheduleFontTab(
         )
     }
 
-    // Сетка из 18 кириллических шрифтов
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         rows.forEach { rowPresets ->
             Row(
