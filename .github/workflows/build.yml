@@ -73,15 +73,19 @@ jobs:
           copy_file "." "widget_layout.xml*" "clean_app/src/main/res/layout/widget_layout.xml"
           copy_file "." "media_widget_info.xml*" "clean_app/src/main/res/xml/media_widget_info.xml"
           copy_file "." "media_widget_layout.xml*" "clean_app/src/main/res/layout/media_widget_layout.xml"
+          copy_file "." "schedule_widget_info.xml*" "clean_app/src/main/res/xml/schedule_widget_info.xml"
+          copy_file "." "schedule_widget_layout.xml*" "clean_app/src/main/res/layout/schedule_widget_layout.xml"
           copy_file "." "BgRemover.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/BgRemover.kt"
           copy_file "." "WidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WidgetRenderer.kt"
           copy_file "." "ClockWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ClockWidgetProvider.kt"
           copy_file "." "MediaWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MediaWidgetRenderer.kt"
           copy_file "." "MediaWidgetService.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MediaWidgetService.kt"
           copy_file "." "MediaWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MediaWidgetProvider.kt"
+          copy_file "." "ScheduleWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ScheduleWidgetRenderer.kt"
+          copy_file "." "ScheduleWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ScheduleWidgetProvider.kt"
           copy_file "." "MainActivity.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
 
-          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "MediaWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
+          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "ScheduleWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
             cat << 'EOF' > clean_app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -131,6 +135,17 @@ jobs:
                       </intent-filter>
                       <meta-data android:name="android.appwidget.provider" android:resource="@xml/media_widget_info" />
                   </receiver>
+                  <receiver
+                      android:name=".ScheduleWidgetProvider"
+                      android:label="Basic Widget — Расписание"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/schedule_widget_info" />
+                  </receiver>
                   <service
                       android:name=".MediaWidgetService"
                       android:exported="false"
@@ -142,7 +157,7 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "UPDATED AndroidManifest.xml WITH INDEPENDENT MEDIA WIDGET"
+            echo "UPDATED AndroidManifest.xml WITH SCHEDULE WIDGET"
           fi
 
           if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ]; then
@@ -201,6 +216,34 @@ jobs:
           EOF
           fi
 
+          if [ ! -f clean_app/src/main/res/xml/schedule_widget_info.xml ]; then
+            cat << 'EOF' > clean_app/src/main/res/xml/schedule_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="3"
+              android:updatePeriodMillis="0"
+              android:initialLayout="@layout/schedule_widget_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
+          if [ ! -f clean_app/src/main/res/layout/schedule_widget_layout.xml ]; then
+            cat << 'EOF' > clean_app/src/main/res/layout/schedule_widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+              <ImageView
+                  android:id="@+id/schedule_widget_image"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY" />
+          </FrameLayout>
+          EOF
+          fi
+
           if [ ! -f clean_app/src/main/res/drawable/ic_launcher_foreground.xml ]; then
             printf '<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/ic_launcher_image" android:inset="14dp" />\n' > clean_app/src/main/res/drawable/ic_launcher_foreground.xml
           fi
@@ -222,9 +265,9 @@ jobs:
             local family="$2"
             local dest="clean_app/src/main/assets/fonts/${file}"
             local url
-            url=$(curl -sL --retry 2 --max-time 15 -A "curl/7.81.0" "https://fonts.googleapis.com/css2?family=${family}" | grep -oE 'https://[^)]+\.ttf' | tail -n 1)
+            url=$(curl -sL --retry 1 --max-time 12 -A "curl/7.81.0" "https://fonts.googleapis.com/css2?family=${family}" | grep -oE 'https://[^)]+\.ttf' | tail -n 1)
             if [ -n "$url" ]; then
-              curl -sL --retry 2 --max-time 15 "$url" -o "$dest"
+              curl -sL --retry 1 --max-time 12 "$url" -o "$dest"
               if [ -f "$dest" ] && [ "$(wc -c < "$dest")" -gt 2000 ]; then
                 echo "FONT OK: ${file}"
               else
@@ -236,7 +279,7 @@ jobs:
             fi
           }
 
-          # Узкие (8)
+          # === Шрифты для часов (48) ===
           download_font "glass.ttf"       "Anton"
           download_font "slim.ttf"        "Six+Caps"
           download_font "skyscraper.ttf"  "Big+Shoulders+Display:wght@800"
@@ -246,7 +289,6 @@ jobs:
           download_font "unica.ttf"       "Unica+One"
           download_font "staatliches.ttf" "Staatliches"
 
-          # Минимал (10)
           download_font "1.ttf"           "Plus+Jakarta+Sans:wght@700"
           download_font "thin.ttf"        "Jost:wght@200"
           download_font "ultra_thin.ttf"  "Raleway:wght@100"
@@ -258,7 +300,6 @@ jobs:
           download_font "righteous.ttf"   "Righteous"
           download_font "iceland.ttf"     "Iceland"
 
-          # Широкие (10)
           download_font "wide.ttf"        "Michroma"
           download_font "syncopate.ttf"   "Syncopate:wght@700"
           download_font "monolith.ttf"    "Unbounded:wght@700"
@@ -270,7 +311,6 @@ jobs:
           download_font "outline.ttf"     "Bungee+Outline"
           download_font "plaster.ttf"     "Plaster"
 
-          # Люкс (8)
           download_font "serif.ttf"       "Playfair+Display:wght@700"
           download_font "abril.ttf"       "Abril+Fatface"
           download_font "bodoni.ttf"      "Bodoni+Moda:wght@700"
@@ -280,7 +320,6 @@ jobs:
           download_font "roman.ttf"       "Cinzel:wght@600"
           download_font "limelight.ttf"   "Limelight"
 
-          # Техно (12)
           download_font "orbit.ttf"       "Orbitron:wght@700"
           download_font "cyber.ttf"       "Chakra+Petch:wght@600"
           download_font "mono.ttf"        "Space+Mono:wght@700"
@@ -293,6 +332,77 @@ jobs:
           download_font "stencil.ttf"     "Saira+Stencil+One"
           download_font "blackops.ttf"    "Black+Ops+One"
           download_font "wallpoet.ttf"    "Wallpoet"
+
+          # === Кириллические шрифты для Расписания (18 семейств: Тонкий / Обычный / Жирный) ===
+          download_font "sched_inter_light.ttf"        "Inter:wght@200"
+          download_font "sched_inter_regular.ttf"      "Inter:wght@400"
+          download_font "sched_inter_bold.ttf"         "Inter:wght@700"
+
+          download_font "sched_montserrat_light.ttf"   "Montserrat:wght@200"
+          download_font "sched_montserrat_regular.ttf" "Montserrat:wght@400"
+          download_font "sched_montserrat_bold.ttf"    "Montserrat:wght@700"
+
+          download_font "sched_raleway_light.ttf"      "Raleway:wght@200"
+          download_font "sched_raleway_regular.ttf"    "Raleway:wght@400"
+          download_font "sched_raleway_bold.ttf"       "Raleway:wght@700"
+
+          download_font "sched_jost_light.ttf"         "Jost:wght@200"
+          download_font "sched_jost_regular.ttf"       "Jost:wght@400"
+          download_font "sched_jost_bold.ttf"          "Jost:wght@700"
+
+          download_font "sched_manrope_light.ttf"      "Manrope:wght@200"
+          download_font "sched_manrope_regular.ttf"    "Manrope:wght@400"
+          download_font "sched_manrope_bold.ttf"       "Manrope:wght@700"
+
+          download_font "sched_nunito_light.ttf"       "Nunito:wght@200"
+          download_font "sched_nunito_regular.ttf"     "Nunito:wght@400"
+          download_font "sched_nunito_bold.ttf"        "Nunito:wght@700"
+
+          download_font "sched_comfortaa_light.ttf"    "Comfortaa:wght@300"
+          download_font "sched_comfortaa_regular.ttf"  "Comfortaa:wght@400"
+          download_font "sched_comfortaa_bold.ttf"     "Comfortaa:wght@700"
+
+          download_font "sched_rubik_light.ttf"        "Rubik:wght@300"
+          download_font "sched_rubik_regular.ttf"      "Rubik:wght@400"
+          download_font "sched_rubik_bold.ttf"         "Rubik:wght@700"
+
+          download_font "sched_oswald_light.ttf"       "Oswald:wght@200"
+          download_font "sched_oswald_regular.ttf"     "Oswald:wght@400"
+          download_font "sched_oswald_bold.ttf"        "Oswald:wght@700"
+
+          download_font "sched_unbounded_light.ttf"    "Unbounded:wght@200"
+          download_font "sched_unbounded_regular.ttf"  "Unbounded:wght@400"
+          download_font "sched_unbounded_bold.ttf"     "Unbounded:wght@700"
+
+          download_font "sched_exo2_light.ttf"         "Exo+2:wght@200"
+          download_font "sched_exo2_regular.ttf"       "Exo+2:wght@400"
+          download_font "sched_exo2_bold.ttf"          "Exo+2:wght@700"
+
+          download_font "sched_jetbrains_light.ttf"    "JetBrains+Mono:wght@200"
+          download_font "sched_jetbrains_regular.ttf"  "JetBrains+Mono:wght@400"
+          download_font "sched_jetbrains_bold.ttf"     "JetBrains+Mono:wght@700"
+
+          download_font "sched_ibmplex_light.ttf"      "IBM+Plex+Mono:wght@200"
+          download_font "sched_ibmplex_regular.ttf"    "IBM+Plex+Mono:wght@400"
+          download_font "sched_ibmplex_bold.ttf"       "IBM+Plex+Mono:wght@700"
+
+          download_font "sched_cormorant_light.ttf"    "Cormorant+Garamond:wght@300"
+          download_font "sched_cormorant_regular.ttf"  "Cormorant+Garamond:wght@400"
+          download_font "sched_cormorant_bold.ttf"     "Cormorant+Garamond:wght@700"
+
+          download_font "sched_playfair_regular.ttf"   "Playfair+Display:wght@400"
+          download_font "sched_playfair_bold.ttf"      "Playfair+Display:wght@700"
+
+          download_font "sched_merriweather_light.ttf"   "Merriweather:wght@300"
+          download_font "sched_merriweather_regular.ttf" "Merriweather:wght@400"
+          download_font "sched_merriweather_bold.ttf"    "Merriweather:wght@700"
+
+          download_font "sched_bitter_light.ttf"       "Bitter:wght@200"
+          download_font "sched_bitter_regular.ttf"     "Bitter:wght@400"
+          download_font "sched_bitter_bold.ttf"        "Bitter:wght@700"
+
+          download_font "sched_caveat_regular.ttf"     "Caveat:wght@400"
+          download_font "sched_caveat_bold.ttf"        "Caveat:wght@700"
 
           find . \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f \( -iname "*.ttf" -o -iname "*.otf" \) -exec cp {} clean_app/src/main/assets/fonts/ \;
 
