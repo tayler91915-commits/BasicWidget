@@ -67,8 +67,6 @@ jobs:
           fi
 
           copy_file "." "AndroidManifest.xml*" "clean_app/src/main/AndroidManifest.xml"
-          copy_file "." "ic_launcher_foreground.xml*" "clean_app/src/main/res/drawable/ic_launcher_foreground.xml"
-          copy_file "." "ic_launcher.xml*" "clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml"
           copy_file "." "basic_widget_info.xml*" "clean_app/src/main/res/xml/basic_widget_info.xml"
           copy_file "." "widget_layout.xml*" "clean_app/src/main/res/layout/widget_layout.xml"
           copy_file "." "media_widget_info.xml*" "clean_app/src/main/res/xml/media_widget_info.xml"
@@ -100,7 +98,7 @@ jobs:
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <application
                   android:icon="@mipmap/ic_launcher"
-                  android:roundIcon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher_round"
                   android:label="Basic Widget"
                   android:theme="@android:style/Theme.Material.NoActionBar">
                   <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="subject_segment" />
@@ -164,7 +162,7 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "UPDATED AndroidManifest.xml WITH DAILY SCHEDULE AUTO-SWITCH"
+            echo "UPDATED AndroidManifest.xml"
           fi
 
           if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ]; then
@@ -251,20 +249,155 @@ jobs:
           EOF
           fi
 
-          if [ ! -f clean_app/src/main/res/drawable/ic_launcher_foreground.xml ]; then
-            printf '<inset xmlns:android="http://schemas.android.com/apk/res/android" android:drawable="@drawable/ic_launcher_image" android:inset="14dp" />\n' > clean_app/src/main/res/drawable/ic_launcher_foreground.xml
-          fi
-
-          if [ ! -f clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml ]; then
-            printf '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@android:color/black"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>\n' > clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
-          fi
-
-          ICON=$(find . \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f \( -iname "*ic_launcher_image*.jpg*" -o -iname "*ic_launcher_image*.jpeg*" -o -iname "*ic_launcher_image*.png*" -o -iname "*ic_launcher_image*.webp*" \) -print | head -n 1)
-          if [ -n "$ICON" ]; then
+          # === Генерация иконки приложения (своя картинка ic_launcher_image.* или встроенная OLED-иконка) ===
+          ICON=$(find . \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f \( -iname "ic_launcher_image.png" -o -iname "ic_launcher_image.jpg" -o -iname "ic_launcher_image.jpeg" -o -iname "ic_launcher_image.webp" \) -print | head -n 1)
+          if [ -n "$ICON" ] && [ "$(wc -c < "$ICON")" -gt 500 ]; then
             EXT_LOWER=$(echo "${ICON##*.}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
             cp "$ICON" "clean_app/src/main/res/drawable-nodpi/ic_launcher_image.$EXT_LOWER"
+            cat << 'EOF' > clean_app/src/main/res/drawable/ic_launcher_foreground.xml
+          <inset xmlns:android="http://schemas.android.com/apk/res/android"
+              android:drawable="@drawable/ic_launcher_image"
+              android:inset="16dp" />
+          EOF
+            cat << 'EOF' > clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/black" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          EOF
+            cp clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+            echo "CUSTOM ICON OK: $ICON"
           else
-            printf '<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="#1E293B"/></shape>\n' > clean_app/src/main/res/drawable/ic_launcher_image.xml
+            cat << 'EOF' > clean_app/src/main/res/drawable/ic_launcher_background.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              xmlns:aapt="http://schemas.android.com/aapt"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path android:pathData="M0,0h108v108h-108z">
+                  <aapt:attr name="android:fillColor">
+                      <gradient
+                          android:startX="12"
+                          android:startY="10"
+                          android:endX="98"
+                          android:endY="102"
+                          android:type="linear">
+                          <item android:offset="0" android:color="#FF1A1E2B" />
+                          <item android:offset="0.55" android:color="#FF0D0F16" />
+                          <item android:offset="1" android:color="#FF050507" />
+                      </gradient>
+                  </aapt:attr>
+              </path>
+          </vector>
+          EOF
+
+            cat << 'EOF' > clean_app/src/main/res/drawable/ic_launcher_foreground.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#26FFFFFF"
+                  android:strokeColor="#E6FFFFFF"
+                  android:strokeWidth="1.9"
+                  android:pathData="M34,27 L74,27 A7,7 0 0 1 81,34 L81,45 A7,7 0 0 1 74,52 L34,52 A7,7 0 0 1 27,45 L27,34 A7,7 0 0 1 34,27 Z" />
+              <path
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeWidth="1.9"
+                  android:pathData="M39.5,34 A5.5,5.5 0 1 0 39.5,45 A5.5,5.5 0 1 0 39.5,34 Z" />
+              <path
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeWidth="1.8"
+                  android:strokeLineCap="round"
+                  android:strokeLineJoin="round"
+                  android:pathData="M39.5,36.8 L39.5,39.6 L41.8,41" />
+              <path
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeWidth="3"
+                  android:strokeLineCap="round"
+                  android:pathData="M51,37.3 L71.5,37.3" />
+              <path
+                  android:strokeColor="#99CBD5E1"
+                  android:strokeWidth="2.1"
+                  android:strokeLineCap="round"
+                  android:pathData="M51,42.5 L63.5,42.5" />
+              <path
+                  android:fillColor="#FFF8FAFC"
+                  android:pathData="M34,56.5 L44.5,56.5 A7,7 0 0 1 51.5,63.5 L51.5,74 A7,7 0 0 1 44.5,81 L34,81 A7,7 0 0 1 27,74 L27,63.5 A7,7 0 0 1 34,56.5 Z" />
+              <path
+                  android:fillColor="#FF090B10"
+                  android:strokeColor="#FF090B10"
+                  android:strokeWidth="1.4"
+                  android:strokeLineJoin="round"
+                  android:pathData="M36.8,64.2 L43.8,68.75 L36.8,73.3 Z" />
+              <path
+                  android:fillColor="#1EFFFFFF"
+                  android:strokeColor="#B3FFFFFF"
+                  android:strokeWidth="1.8"
+                  android:pathData="M63.5,56.5 L74,56.5 A7,7 0 0 1 81,63.5 L81,74 A7,7 0 0 1 74,81 L63.5,81 A7,7 0 0 1 56.5,74 L56.5,63.5 A7,7 0 0 1 63.5,56.5 Z" />
+              <path
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeWidth="2.1"
+                  android:strokeLineCap="round"
+                  android:pathData="M62.5,63.5 L75,63.5" />
+              <path
+                  android:strokeColor="#CCFFFFFF"
+                  android:strokeWidth="2.1"
+                  android:strokeLineCap="round"
+                  android:pathData="M62.5,68.75 L72,68.75" />
+              <path
+                  android:strokeColor="#80CBD5E1"
+                  android:strokeWidth="2.1"
+                  android:strokeLineCap="round"
+                  android:pathData="M62.5,74 L74,74" />
+          </vector>
+          EOF
+
+            cat << 'EOF' > clean_app/src/main/res/drawable/ic_launcher_monochrome.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeWidth="2.4"
+                  android:pathData="M34,27 L74,27 A7,7 0 0 1 81,34 L81,45 A7,7 0 0 1 74,52 L34,52 A7,7 0 0 1 27,45 L27,34 A7,7 0 0 1 34,27 Z" />
+              <path
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeWidth="2.2"
+                  android:pathData="M39.5,34 A5.5,5.5 0 1 0 39.5,45 A5.5,5.5 0 1 0 39.5,34 Z" />
+              <path
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeWidth="2.4"
+                  android:strokeLineCap="round"
+                  android:pathData="M51,37.5 L71.5,37.5 M51,42.5 L63.5,42.5" />
+              <path
+                  android:fillColor="#FFFFFFFF"
+                  android:pathData="M34,56.5 L44.5,56.5 A7,7 0 0 1 51.5,63.5 L51.5,74 A7,7 0 0 1 44.5,81 L34,81 A7,7 0 0 1 27,74 L27,63.5 A7,7 0 0 1 34,56.5 Z" />
+              <path
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeWidth="2.4"
+                  android:pathData="M63.5,56.5 L74,56.5 A7,7 0 0 1 81,63.5 L81,74 A7,7 0 0 1 74,81 L63.5,81 A7,7 0 0 1 56.5,74 L56.5,63.5 A7,7 0 0 1 63.5,56.5 Z" />
+              <path
+                  android:strokeColor="#FFFFFFFF"
+                  android:strokeWidth="2.2"
+                  android:strokeLineCap="round"
+                  android:pathData="M62.5,63.5 L75,63.5 M62.5,68.75 L72,68.75 M62.5,74 L74,74" />
+          </vector>
+          EOF
+
+            cat << 'EOF' > clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+              <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+          </adaptive-icon>
+          EOF
+            cp clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml clean_app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+            echo "BUILT-IN OLED BENTO ICON GENERATED"
           fi
 
           download_font() {
