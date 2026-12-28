@@ -60,6 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -121,6 +122,11 @@ private fun scaleDownBitmap(source: Bitmap, maxSide: Int = 1080): Bitmap {
         (source.height * scale).roundToInt(),
         true
     )
+}
+
+private fun hasClockBackgroundFiles(context: Context): Boolean {
+    return File(context.filesDir, "bg_photo.png").exists() ||
+        File(context.filesDir, "subject_photo.png").exists()
 }
 
 private fun isBackgroundReady(context: Context): Boolean {
@@ -352,6 +358,7 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
 
     var config by remember { mutableStateOf(WidgetRenderer.loadConfig(context)) }
+    var hasClockPhoto by remember { mutableStateOf(hasClockBackgroundFiles(context)) }
     var isProcessingBg by remember { mutableStateOf(false) }
     var previewTrigger by remember { mutableIntStateOf(0) }
     var activeTab by remember { mutableIntStateOf(0) }
@@ -368,6 +375,16 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
 
     val previewBitmap = remember(config, previewTrigger) {
         WidgetRenderer.render(context, 900, 560, config, includeBackgroundPhoto = true)
+    }
+
+    fun clearClockBackground() {
+        WidgetRenderer.deleteBitmap(context, "bg_photo.png")
+        WidgetRenderer.deleteBitmap(context, "subject_photo.png")
+        hasClockPhoto = false
+        previewTrigger++
+        WidgetRenderer.saveConfig(context, config)
+        ClockWidgetProvider.updateAll(context)
+        Toast.makeText(context, "Фон убран — прозрачные часы", Toast.LENGTH_SHORT).show()
     }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -391,6 +408,7 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
                             WidgetRenderer.deleteBitmap(context, "subject_photo.png")
                         }
                     }
+                    hasClockPhoto = true
                 }
                 isProcessingBg = false
                 previewTrigger++
@@ -404,19 +422,30 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .height(212.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF171A24), Color(0xFF0C0D12))
-                    )
-                )
                 .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(28.dp))
         ) {
+            TransparencyGrid(modifier = Modifier.fillMaxSize())
+
             Image(
                 bitmap = previewBitmap.asImageBitmap(),
                 contentDescription = "Предпросмотр виджета часов",
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop
             )
+
+            if (hasClockPhoto) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                ) {
+                    OverlayPill(
+                        text = "Убрать фон",
+                        active = false,
+                        onClick = { clearClockBackground() }
+                    )
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -431,11 +460,13 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
                     active = false,
                     onClick = { imagePicker.launch("image/*") }
                 )
-                OverlayPill(
-                    text = if (config.subjectInFront) "Слой: Поверх" else "Слой: За часами",
-                    active = config.subjectInFront,
-                    onClick = { config = config.copy(subjectInFront = !config.subjectInFront) }
-                )
+                if (hasClockPhoto) {
+                    OverlayPill(
+                        text = if (config.subjectInFront) "Слой: Поверх" else "Слой: За часами",
+                        active = config.subjectInFront,
+                        onClick = { config = config.copy(subjectInFront = !config.subjectInFront) }
+                    )
+                }
             }
 
             if (isProcessingBg) {
@@ -513,7 +544,12 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
         ) {
             when (activeTab) {
                 0 -> FontTab(config) { config = it }
-                1 -> StyleTab(config) { config = it }
+                1 -> StyleTab(
+                    config = config,
+                    hasClockPhoto = hasClockPhoto,
+                    onUpdate = { config = it },
+                    onClearPhoto = { clearClockBackground() }
+                )
                 2 -> ShapeTab(config) { config = it }
                 3 -> ColorTab(config) { config = it }
             }
@@ -2203,7 +2239,12 @@ private fun MinimalSlider(
 }
 
 @Composable
-private fun StyleTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
+private fun StyleTab(
+    config: WidgetConfig,
+    hasClockPhoto: Boolean,
+    onUpdate: (WidgetConfig) -> Unit,
+    onClearPhoto: () -> Unit
+) {
     MinimalSection {
         MinimalSwitchRow(
             title = "Без двоеточия (2145)",
@@ -2241,6 +2282,28 @@ private fun StyleTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
                 range = 0f..0.9f,
                 onValueChange = { onUpdate(config.copy(glowIntensity = it)) }
             )
+        }
+    }
+
+    if (hasClockPhoto) {
+        MinimalSection {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(DangerTint.copy(alpha = 0.1f))
+                    .border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onClearPhoto)
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Убрать фон (прозрачные часы)",
+                    color = DangerTint,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
     }
 }
