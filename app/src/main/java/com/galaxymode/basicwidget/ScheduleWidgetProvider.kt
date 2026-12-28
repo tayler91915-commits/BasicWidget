@@ -14,6 +14,11 @@ import kotlin.math.sqrt
 
 class ScheduleWidgetProvider : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        updateAll(context)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) updateWidget(context, manager, id)
     }
@@ -32,13 +37,15 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         when (intent.action) {
             Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_USER_PRESENT -> updateAll(context)
+            Intent.ACTION_USER_PRESENT,
+            Intent.ACTION_MY_PACKAGE_REPLACED -> updateAll(context)
         }
     }
 
     companion object {
         private const val REQUEST_CODE_OPEN_SCHEDULE = 4204
-        private const val MAX_SCHEDULE_PIXELS = 210_000f
+        private const val MAX_SCHEDULE_PIXELS = 110_000f      // ~440 КБ — безопасно для Binder и One UI
+        private const val FALLBACK_SCHEDULE_PIXELS = 45_000f  // ~180 КБ — резервный рендер
 
         fun hasActiveWidgets(context: Context): Boolean {
             val manager = AppWidgetManager.getInstance(context)
@@ -66,6 +73,37 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             for (id in ids) updateWidget(context, manager, id)
         }
 
+        private fun scaleToBudget(w: Int, h: Int, maxPixels: Float): Pair<Int, Int> {
+            val pixels = w.toFloat() * h.toFloat()
+            if (pixels <= maxPixels) return w to h
+            val ratio = sqrt(maxPixels / pixels)
+            return (w * ratio).roundToInt().coerceAtLeast(160) to
+                (h * ratio).roundToInt().coerceAtLeast(100)
+        }
+
+        private fun pushRenderedBitmap(
+            context: Context,
+            manager: AppWidgetManager,
+            id: Int,
+            targetW: Int,
+            targetH: Int,
+            widthDp: Int,
+            density: Float,
+            cfg: ScheduleWidgetConfig
+        ): Boolean {
+            return try {
+                val radiusScale = targetW.toFloat() / (widthDp * density).coerceAtLeast(1f)
+                val bitmap = ScheduleWidgetRenderer.render(context, targetW, targetH, cfg, radiusScale)
+                val views = RemoteViews(context.packageName, R.layout.schedule_widget_layout)
+                views.setImageViewBitmap(R.id.schedule_widget_image, bitmap)
+                views.setOnClickPendingIntent(R.id.schedule_widget_image, buildOpenAppPendingIntent(context))
+                manager.updateAppWidget(id, views)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
         private fun updateWidget(context: Context, manager: AppWidgetManager, id: Int) {
             val options = manager.getAppWidgetOptions(id)
             val density = context.resources.displayMetrics.density
@@ -81,30 +119,30 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             } else {
                 options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
             }
+            val fallbackW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+            val fallbackH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
 
-            val widthDp = (if (rawW > 0) rawW else options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 280)).coerceAtLeast(120)
-            val heightDp = (if (rawH > 0) rawH else options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 200)).coerceAtLeast(90)
+            val widthDp = when {
+                rawW > 0 -> rawW
+                fallbackW > 0 -> fallbackW
+                else -> 280
+            }.coerceAtLeast(120)
 
-            var widthPx = (widthDp * density).roundToInt().coerceAtLeast(240)
-            var heightPx = (heightDp * density).roundToInt().coerceAtLeast(160)
+            val heightDp = when {
+                rawH > 0 -> rawH
+                fallbackH > 0 -> fallbackH
+                else -> 200
+            }.coerceAtLeast(90)
 
-            val pixels = widthPx.toFloat() * heightPx.toFloat()
-            if (pixels > MAX_SCHEDULE_PIXELS) {
-                val ratio = sqrt(MAX_SCHEDULE_PIXELS / pixels)
-                widthPx = (widthPx * ratio).roundToInt().coerceAtLeast(200)
-                heightPx = (heightPx * ratio).roundToInt().coerceAtLeast(140)
-            }
-
-            val radiusScale = widthPx.toFloat() / (widthDp * density).coerceAtLeast(1f)
+            val baseW = (widthDp * density).roundToInt().coerceAtLeast(200)
+            val baseH = (heightDp * density).roundToInt().coerceAtLeast(140)
             val cfg = ScheduleWidgetRenderer.loadConfig(context)
-            val bitmap = ScheduleWidgetRenderer.render(context, widthPx, heightPx, cfg, radiusScale)
 
-            val views = RemoteViews(context.packageName, R.layout.schedule_widget_layout)
-            views.setImageViewBitmap(R.id.schedule_widget_image, bitmap)
-            views.setOnClickPendingIntent(R.id.schedule_widget_image, buildOpenAppPendingIntent(context))
-            try {
-                manager.updateAppWidget(id, views)
-            } catch (_: Throwable) {
+            val (w1, h1) = scaleToBudget(baseW, baseH, MAX_SCHEDULE_PIXELS)
+            val ok = pushRenderedBitmap(context, manager, id, w1, h1, widthDp, density, cfg)
+            if (!ok) {
+                val (w2, h2) = scaleToBudget(baseW, baseH, FALLBACK_SCHEDULE_PIXELS)
+                pushRenderedBitmap(context, manager, id, w2, h2, widthDp, density, cfg)
             }
         }
     }
