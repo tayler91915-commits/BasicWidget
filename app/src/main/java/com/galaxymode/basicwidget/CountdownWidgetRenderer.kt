@@ -1,6 +1,9 @@
 package com.galaxymode.basicwidget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.*
 import android.text.TextPaint
 import android.text.TextUtils
@@ -43,7 +46,10 @@ data class CountdownDisplayInfo(
 
 object CountdownWidgetRenderer {
 
+    const val DEFAULT_WIDGET_ID = AppWidgetManager.INVALID_APPWIDGET_ID
     private const val PREFS_NAME = "basic_countdown_widget"
+
+    private fun prefixFor(widgetId: Int): String = if (widgetId > 0) "w_${widgetId}_" else ""
 
     fun defaultTargetDateMs(): Long {
         return Calendar.getInstance().apply {
@@ -62,6 +68,36 @@ object CountdownWidgetRenderer {
 
     private fun luminance(color: Int): Float {
         return (0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)) / 255f
+    }
+
+    fun getPlacedWidgetIds(context: Context): List<Int> {
+        return try {
+            val manager = AppWidgetManager.getInstance(context)
+            manager.getAppWidgetIds(
+                ComponentName(context, CountdownWidgetProvider::class.java)
+            ).sorted()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun hasCustomConfig(context: Context, widgetId: Int): Boolean {
+        if (widgetId <= 0) return false
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return p.getBoolean("${prefixFor(widgetId)}configured", false)
+    }
+
+    fun deleteConfig(context: Context, widgetId: Int) {
+        if (widgetId <= 0) return
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pref = prefixFor(widgetId)
+        val editor = p.edit()
+        for (key in p.all.keys) {
+            if (key.startsWith(pref)) {
+                editor.remove(key)
+            }
+        }
+        editor.apply()
     }
 
     fun formatDaysWord(days: Long): String {
@@ -141,56 +177,128 @@ object CountdownWidgetRenderer {
         }
     }
 
-    fun saveConfig(context: Context, cfg: CountdownWidgetConfig) {
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putString("title", cfg.title)
-            .putLong("targetDateMs", cfg.targetDateMs)
-            .putString("mode", cfg.mode)
-            .putBoolean("showGlassBg", cfg.showGlassBg)
-            .putInt("rectColor", cfg.rectColor)
-            .putFloat("glassAlpha", cfg.glassAlpha.coerceIn(0.06f, 0.80f))
-            .putFloat("cornerRadiusDp", cfg.cornerRadiusDp.coerceIn(4f, 36f))
-            .putString("numberFontId", cfg.numberFontId)
-            .putBoolean("numberGlassEffect", cfg.numberGlassEffect)
-            .putInt("numberColorStart", cfg.numberColorStart)
-            .putInt("numberColorEnd", cfg.numberColorEnd)
-            .putBoolean("useGradient", cfg.useGradient)
-            .putFloat("numberStrokeWidth", cfg.numberStrokeWidth.coerceIn(0f, 10f))
-            .putFloat("numberGlowIntensity", cfg.numberGlowIntensity.coerceIn(0f, 0.9f))
-            .putString("labelFontId", cfg.labelFontId)
-            .putString("labelWeight", cfg.labelWeight)
-            .putBoolean("labelItalic", cfg.labelItalic)
-            .putInt("textColor", cfg.textColor)
-            .putInt("subColor", cfg.subColor)
-            .putBoolean("showTargetDate", cfg.showTargetDate)
-            .apply()
+    private fun writeWithPrefix(
+        editor: SharedPreferences.Editor,
+        pref: String,
+        cfg: CountdownWidgetConfig
+    ) {
+        if (pref.isNotEmpty()) {
+            editor.putBoolean("${pref}configured", true)
+        }
+        editor
+            .putString("${pref}title", cfg.title)
+            .putLong("${pref}targetDateMs", cfg.targetDateMs)
+            .putString("${pref}mode", cfg.mode)
+            .putBoolean("${pref}showGlassBg", cfg.showGlassBg)
+            .putInt("${pref}rectColor", cfg.rectColor)
+            .putFloat("${pref}glassAlpha", cfg.glassAlpha.coerceIn(0.06f, 0.80f))
+            .putFloat("${pref}cornerRadiusDp", cfg.cornerRadiusDp.coerceIn(4f, 36f))
+            .putString("${pref}numberFontId", cfg.numberFontId)
+            .putBoolean("${pref}numberGlassEffect", cfg.numberGlassEffect)
+            .putInt("${pref}numberColorStart", cfg.numberColorStart)
+            .putInt("${pref}numberColorEnd", cfg.numberColorEnd)
+            .putBoolean("${pref}useGradient", cfg.useGradient)
+            .putFloat("${pref}numberStrokeWidth", cfg.numberStrokeWidth.coerceIn(0f, 10f))
+            .putFloat("${pref}numberGlowIntensity", cfg.numberGlowIntensity.coerceIn(0f, 0.9f))
+            .putString("${pref}labelFontId", cfg.labelFontId)
+            .putString("${pref}labelWeight", cfg.labelWeight)
+            .putBoolean("${pref}labelItalic", cfg.labelItalic)
+            .putInt("${pref}textColor", cfg.textColor)
+            .putInt("${pref}subColor", cfg.subColor)
+            .putBoolean("${pref}showTargetDate", cfg.showTargetDate)
     }
 
-    fun loadConfig(context: Context): CountdownWidgetConfig {
-        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val storedDate = p.getLong("targetDateMs", 0L)
+    private fun readWithPrefix(
+        p: SharedPreferences,
+        pref: String
+    ): CountdownWidgetConfig {
+        val storedDate = p.getLong("${pref}targetDateMs", 0L)
         return CountdownWidgetConfig(
-            title = p.getString("title", "Важный день") ?: "Важный день",
+            title = p.getString("${pref}title", "Важный день") ?: "Важный день",
             targetDateMs = if (storedDate > 0L) storedDate else defaultTargetDateMs(),
-            mode = p.getString("mode", "until") ?: "until",
-            showGlassBg = p.getBoolean("showGlassBg", true),
-            rectColor = p.getInt("rectColor", Color.WHITE),
-            glassAlpha = p.getFloat("glassAlpha", 0.20f).coerceIn(0.06f, 0.80f),
-            cornerRadiusDp = p.getFloat("cornerRadiusDp", 22f).coerceIn(4f, 36f),
-            numberFontId = p.getString("numberFontId", "glass") ?: "glass",
-            numberGlassEffect = p.getBoolean("numberGlassEffect", true),
-            numberColorStart = p.getInt("numberColorStart", Color.WHITE),
-            numberColorEnd = p.getInt("numberColorEnd", Color.parseColor("#38BDF8")),
-            useGradient = p.getBoolean("useGradient", true),
-            numberStrokeWidth = p.getFloat("numberStrokeWidth", 3f).coerceIn(0f, 10f),
-            numberGlowIntensity = p.getFloat("numberGlowIntensity", 0.45f).coerceIn(0f, 0.9f),
-            labelFontId = p.getString("labelFontId", "inter") ?: "inter",
-            labelWeight = p.getString("labelWeight", "regular") ?: "regular",
-            labelItalic = p.getBoolean("labelItalic", false),
-            textColor = p.getInt("textColor", Color.WHITE),
-            subColor = p.getInt("subColor", Color.parseColor("#CBD5E1")),
-            showTargetDate = p.getBoolean("showTargetDate", true)
+            mode = p.getString("${pref}mode", "until") ?: "until",
+            showGlassBg = p.getBoolean("${pref}showGlassBg", true),
+            rectColor = p.getInt("${pref}rectColor", Color.WHITE),
+            glassAlpha = p.getFloat("${pref}glassAlpha", 0.20f).coerceIn(0.06f, 0.80f),
+            cornerRadiusDp = p.getFloat("${pref}cornerRadiusDp", 22f).coerceIn(4f, 36f),
+            numberFontId = p.getString("${pref}numberFontId", "glass") ?: "glass",
+            numberGlassEffect = p.getBoolean("${pref}numberGlassEffect", true),
+            numberColorStart = p.getInt("${pref}numberColorStart", Color.WHITE),
+            numberColorEnd = p.getInt("${pref}numberColorEnd", Color.parseColor("#38BDF8")),
+            useGradient = p.getBoolean("${pref}useGradient", true),
+            numberStrokeWidth = p.getFloat("${pref}numberStrokeWidth", 3f).coerceIn(0f, 10f),
+            numberGlowIntensity = p.getFloat("${pref}numberGlowIntensity", 0.45f).coerceIn(0f, 0.9f),
+            labelFontId = p.getString("${pref}labelFontId", "inter") ?: "inter",
+            labelWeight = p.getString("${pref}labelWeight", "regular") ?: "regular",
+            labelItalic = p.getBoolean("${pref}labelItalic", false),
+            textColor = p.getInt("${pref}textColor", Color.WHITE),
+            subColor = p.getInt("${pref}subColor", Color.parseColor("#CBD5E1")),
+            showTargetDate = p.getBoolean("${pref}showTargetDate", true)
         )
+    }
+
+    fun saveConfig(
+        context: Context,
+        cfg: CountdownWidgetConfig,
+        widgetId: Int = DEFAULT_WIDGET_ID
+    ) {
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        writeWithPrefix(editor, prefixFor(widgetId), cfg)
+        editor.apply()
+    }
+
+    fun loadConfig(
+        context: Context,
+        widgetId: Int = DEFAULT_WIDGET_ID
+    ): CountdownWidgetConfig {
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (widgetId > 0) {
+            val pref = prefixFor(widgetId)
+            if (p.getBoolean("${pref}configured", false)) {
+                return readWithPrefix(p, pref)
+            }
+        }
+        return readWithPrefix(p, "")
+    }
+
+    fun applyGlassStyleToAll(
+        context: Context,
+        rectColor: Int,
+        glassAlpha: Float,
+        cornerRadiusDp: Float,
+        textColor: Int,
+        subColor: Int,
+        labelFontId: String,
+        labelWeight: String,
+        labelItalic: Boolean
+    ) {
+        val base = loadConfig(context, DEFAULT_WIDGET_ID).copy(
+            rectColor = rectColor,
+            glassAlpha = glassAlpha,
+            cornerRadiusDp = cornerRadiusDp,
+            textColor = textColor,
+            subColor = subColor,
+            labelFontId = labelFontId,
+            labelWeight = labelWeight,
+            labelItalic = labelItalic
+        )
+        saveConfig(context, base, DEFAULT_WIDGET_ID)
+
+        for (id in getPlacedWidgetIds(context)) {
+            if (hasCustomConfig(context, id)) {
+                val perWidget = loadConfig(context, id).copy(
+                    rectColor = rectColor,
+                    glassAlpha = glassAlpha,
+                    cornerRadiusDp = cornerRadiusDp,
+                    textColor = textColor,
+                    subColor = subColor,
+                    labelFontId = labelFontId,
+                    labelWeight = labelWeight,
+                    labelItalic = labelItalic
+                )
+                saveConfig(context, perWidget, id)
+            }
+        }
     }
 
     private fun buildLabelPaint(
@@ -274,7 +382,6 @@ object CountdownWidgetRenderer {
         if (cfg.numberGlassEffect) {
             val strokePx = (cfg.numberStrokeWidth * scaleFactor).coerceIn(0f, 12f)
 
-            // Мягкое внешнее свечение без BlurMaskFilter — стабильно на One UI
             if (cfg.numberGlowIntensity > 0.02f) {
                 val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
@@ -300,7 +407,6 @@ object CountdownWidgetRenderer {
                 }
             }
 
-            // Полупрозрачная стеклянная заливка цифры
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
                 if (cfg.useGradient) {
@@ -316,7 +422,6 @@ object CountdownWidgetRenderer {
             }
             canvas.drawPath(path, fillPaint)
 
-            // Чёткий контур
             if (strokePx > 0.2f) {
                 val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
@@ -377,7 +482,6 @@ object CountdownWidgetRenderer {
         }
 
         if (cfg.showGlassBg) {
-            // 1. Мягкая парящая тень
             val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             for (step in 3 downTo 1) {
                 val spread = step * (inset * 0.28f)
@@ -391,7 +495,6 @@ object CountdownWidgetRenderer {
                 canvas.drawRoundRect(sRect, radius + spread * 0.25f, radius + spread * 0.25f, shadowPaint)
             }
 
-            // 2. Полупрозрачное тело плавающего стекла
             val topAlpha = (cfg.glassAlpha * 1.15f).coerceIn(0.08f, 0.88f)
             val bottomAlpha = (cfg.glassAlpha * 0.72f).coerceIn(0.05f, 0.75f)
             val glassBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -405,7 +508,6 @@ object CountdownWidgetRenderer {
             }
             canvas.drawPath(cardPath, glassBodyPaint)
 
-            // 3. Верхний стеклянный блик
             canvas.save()
             canvas.clipPath(cardPath)
             val sheenRect = RectF(
@@ -443,7 +545,6 @@ object CountdownWidgetRenderer {
         )
 
         if (isWide) {
-            // Горизонтальная плашка: слева название и дата, справа крупная цифра и подпись
             val leftW = inner.width() * 0.54f
             val rightLeft = inner.left + leftW + inner.width() * 0.04f
 
@@ -481,7 +582,6 @@ object CountdownWidgetRenderer {
             )
             drawStyledNumber(context, canvas, info.numberText, numRect, cfg, scaleFactor, alignRight = true)
         } else {
-            // Квадратная / вертикальная карточка: название сверху, гигантская цифра в центре, подпись снизу
             val titleSize = min(inner.height() * 0.155f, inner.width() * 0.115f).coerceIn(12f, 28f)
             val subSize = min(inner.height() * 0.115f, inner.width() * 0.088f).coerceIn(10f, 20f)
 
