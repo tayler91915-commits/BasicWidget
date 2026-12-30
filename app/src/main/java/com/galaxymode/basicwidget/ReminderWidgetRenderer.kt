@@ -204,11 +204,11 @@ object ReminderWidgetRenderer {
         val mins = totalMin % 60L
 
         return when {
-            days > 0L && hours > 0L -> "через ${days} д ${hours} ч"
-            days > 0L -> "через ${days} д"
-            hours > 0L && mins > 0L -> "через ${hours} ч ${mins} мин"
-            hours > 0L -> "через ${hours} ч"
-            else -> "через ${mins} мин"
+            days > 0L && hours > 0L -> "через $days д $hours ч"
+            days > 0L -> "через $days д"
+            hours > 0L && mins > 0L -> "через $hours ч $mins мин"
+            hours > 0L -> "через $hours ч"
+            else -> "через $mins мин"
         }
     }
 
@@ -279,10 +279,10 @@ object ReminderWidgetRenderer {
             textAlign = align
             if (isLightColor) {
                 setShadowLayer(
-                    (sizePx * 0.08f).coerceIn(1.2f, 3.5f),
+                    (sizePx * 0.08f).coerceIn(1.2f, 3.0f),
                     0f,
-                    (sizePx * 0.04f).coerceIn(0.8f, 2f),
-                    Color.argb(105, 0, 0, 0)
+                    (sizePx * 0.04f).coerceIn(0.8f, 2.0f),
+                    Color.argb(115, 0, 0, 0)
                 )
             }
         }
@@ -297,25 +297,29 @@ object ReminderWidgetRenderer {
         maxWidth: Int,
         maxLines: Int
     ) {
-        val safeWidth = maxWidth.coerceAtLeast(32)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, safeWidth)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setIncludePad(false)
-                .setMaxLines(maxLines)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build()
-            val topY = centerY - layout.height / 2f
-            canvas.save()
-            canvas.translate(left, topY)
-            layout.draw(canvas)
-            canvas.restore()
-        } else {
-            val fitted = TextUtils.ellipsize(text, paint, safeWidth.toFloat(), TextUtils.TruncateAt.END).toString()
-            val fm = paint.fontMetrics
-            val baseline = centerY - (fm.ascent + fm.descent) / 2f
-            canvas.drawText(fitted, left, baseline, paint)
+        val safeWidth = maxWidth.coerceAtLeast(40)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, safeWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setIncludePad(false)
+                    .setMaxLines(maxLines)
+                    .setEllipsize(TextUtils.TruncateAt.END)
+                    .build()
+                val topY = centerY - layout.height / 2f
+                canvas.save()
+                canvas.translate(left, topY)
+                layout.draw(canvas)
+                canvas.restore()
+                return
+            }
+        } catch (_: Throwable) {
         }
+
+        val fitted = TextUtils.ellipsize(text, paint, safeWidth.toFloat(), TextUtils.TruncateAt.END).toString()
+        val fm = paint.fontMetrics
+        val baseline = centerY - (fm.ascent + fm.descent) / 2f
+        canvas.drawText(fitted, left, baseline, paint)
     }
 
     fun render(
@@ -326,40 +330,39 @@ object ReminderWidgetRenderer {
         radiusScale: Float = 1f,
         nowMs: Long = System.currentTimeMillis()
     ): Bitmap {
-        val w = width.coerceAtLeast(240)
-        val h = height.coerceAtLeast(110)
+        val w = width.coerceAtLeast(220)
+        val h = height.coerceAtLeast(100)
         val output = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
 
         val density = context.resources.displayMetrics.density
-        val inset = (min(w, h) * 0.045f).coerceIn(6f, 14f)
+        val inset = (min(w, h) * 0.045f).coerceIn(5f, 12f)
         val cardRect = RectF(inset, inset, w - inset, h - inset)
-        val radius = (cfg.cornerRadiusDp * density * radiusScale)
-            .coerceIn(4f, min(cardRect.width(), cardRect.height()) * 0.45f)
+        val maxRadius = (min(cardRect.width(), cardRect.height()) * 0.45f).coerceAtLeast(6f)
+        val radius = (cfg.cornerRadiusDp * density * radiusScale).coerceIn(4f, maxRadius)
         val cardPath = Path().apply {
             addRoundRect(cardRect, radius, radius, Path.Direction.CW)
         }
 
-        // 1. Мягкая парящая тень под стеклом
-        val shadowLayer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
+        // 1. Мягкая парящая тень (без saveLayer/BlurMaskFilter — стабильно на всех прошивках One UI)
         val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = Color.argb(72, 0, 0, 0)
-            maskFilter = BlurMaskFilter((inset * 0.9f).coerceAtLeast(4f), BlurMaskFilter.Blur.NORMAL)
         }
-        val shadowRect = RectF(cardRect).apply { offset(0f, inset * 0.28f) }
-        canvas.drawRoundRect(shadowRect, radius, radius, shadowPaint)
-        val cutShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.BLACK
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+        for (step in 3 downTo 1) {
+            val spread = step * (inset * 0.28f)
+            shadowPaint.color = Color.argb(14 * (4 - step), 0, 0, 0)
+            val sRect = RectF(
+                cardRect.left - spread * 0.4f,
+                cardRect.top + spread * 0.35f,
+                cardRect.right + spread * 0.4f,
+                cardRect.bottom + spread
+            )
+            canvas.drawRoundRect(sRect, radius + spread * 0.25f, radius + spread * 0.25f, shadowPaint)
         }
-        canvas.drawPath(cardPath, cutShadowPaint)
-        canvas.restoreToCount(shadowLayer)
 
         // 2. Полупрозрачное тело плавающего стекла
-        val topAlpha = (cfg.glassAlpha * 1.15f).coerceIn(0.06f, 0.88f)
-        val bottomAlpha = (cfg.glassAlpha * 0.72f).coerceIn(0.04f, 0.75f)
+        val topAlpha = (cfg.glassAlpha * 1.15f).coerceIn(0.08f, 0.88f)
+        val bottomAlpha = (cfg.glassAlpha * 0.72f).coerceIn(0.05f, 0.75f)
         val glassBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             shader = LinearGradient(
@@ -384,7 +387,7 @@ object ReminderWidgetRenderer {
             style = Paint.Style.FILL
             shader = LinearGradient(
                 sheenRect.left, sheenRect.top, sheenRect.left, sheenRect.bottom,
-                Color.argb(44, 255, 255, 255),
+                Color.argb(46, 255, 255, 255),
                 Color.argb(0, 255, 255, 255),
                 Shader.TileMode.CLAMP
             )
@@ -392,24 +395,24 @@ object ReminderWidgetRenderer {
         canvas.drawRect(sheenRect, sheenPaint)
 
         // 4. Содержимое окна напоминания
-        val padX = (cardRect.width() * 0.075f).coerceIn(14f, 36f)
-        val padY = (cardRect.height() * 0.12f).coerceIn(10f, 24f)
+        val padX = (cardRect.width() * 0.075f).coerceIn(12f, 34f)
+        val padY = (cardRect.height() * 0.12f).coerceIn(8f, 22f)
         val innerLeft = cardRect.left + padX
         val innerRight = cardRect.right - padX
         val innerW = (innerRight - innerLeft).coerceAtLeast(80f)
-        val innerH = (cardRect.height() - padY * 2f).coerceAtLeast(44f)
+        val innerH = (cardRect.height() - padY * 2f).coerceAtLeast(40f)
         val centerY = cardRect.centerY()
 
         val nextItem = getNextUpcomingReminder(cfg, nowMs)
 
         if (nextItem == null) {
-            val emptySize = min(innerH * 0.34f, innerW * 0.075f).coerceIn(13f, 30f)
+            val emptySize = min(innerH * 0.34f, innerW * 0.072f).coerceIn(12f, 28f)
             val emptyPaint = buildTextPaint(
                 context = context,
                 fontId = cfg.textFontId,
                 weight = cfg.textWeight,
                 italic = cfg.textItalic,
-                color = cfg.textColor.withAlpha(0.88f),
+                color = cfg.textColor.withAlpha(0.92f),
                 sizePx = emptySize,
                 align = Paint.Align.CENTER
             )
@@ -421,9 +424,9 @@ object ReminderWidgetRenderer {
             val remainingStr = formatTimeRemaining(nextItem.triggerAtMs, nowMs)
             val titleStr = nextItem.title.trim().ifEmpty { "Напоминание" }
 
-            val timeSize = min(innerH * 0.42f, innerW * 0.115f).coerceIn(14f, 44f)
-            val remainingSize = (timeSize * 0.48f).coerceIn(10f, 22f)
-            val titleSize = min(innerH * 0.36f, innerW * 0.095f).coerceIn(13f, 36f)
+            val timeSize = min(innerH * 0.42f, innerW * 0.115f).coerceIn(14f, 42f)
+            val remainingSize = (timeSize * 0.48f).coerceIn(10f, 20f)
+            val titleSize = min(innerH * 0.36f, innerW * 0.095f).coerceIn(13f, 34f)
 
             val timePaint = buildTextPaint(
                 context = context,
@@ -453,11 +456,10 @@ object ReminderWidgetRenderer {
                 align = Paint.Align.LEFT
             )
 
-            // Измеряем правый блок (время сверху, остаток времени чуть ниже)
             val timeW = timePaint.measureText(timeStr)
             val remW = remainingPaint.measureText(remainingStr)
             val rightBlockW = maxOf(timeW, remW).coerceAtMost(innerW * 0.48f)
-            val gapPx = (innerW * 0.055f).coerceIn(12f, 28f)
+            val gapPx = (innerW * 0.055f).coerceIn(10f, 24f)
 
             val timeFm = timePaint.fontMetrics
             val remFm = remainingPaint.fontMetrics
@@ -473,8 +475,7 @@ object ReminderWidgetRenderer {
             canvas.drawText(timeStr, innerRight, timeBaseline, timePaint)
             canvas.drawText(remainingStr, innerRight, remBaseline, remainingPaint)
 
-            // Левый блок — название события
-            val maxTitleW = (innerW - rightBlockW - gapPx).toInt().coerceAtLeast(48)
+            val maxTitleW = (innerW - rightBlockW - gapPx).toInt().coerceAtLeast(44)
             val maxTitleLines = if (innerH >= titleSize * 2.5f) 2 else 1
             drawTitleBlock(
                 canvas = canvas,
@@ -490,16 +491,16 @@ object ReminderWidgetRenderer {
         canvas.restore()
 
         // 5. Тонкая стеклянная окантовка по периметру
-        val borderWidth = (1.6f * density * radiusScale).coerceIn(1.2f, 2.6f)
+        val borderWidth = (1.6f * density * radiusScale).coerceIn(1.2f, 2.5f)
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = borderWidth
             shader = LinearGradient(
                 cardRect.left, cardRect.top, cardRect.right, cardRect.bottom,
                 intArrayOf(
-                    Color.argb(145, 255, 255, 255),
-                    Color.argb(42, 255, 255, 255),
-                    Color.argb(85, 255, 255, 255)
+                    Color.argb(155, 255, 255, 255),
+                    Color.argb(48, 255, 255, 255),
+                    Color.argb(95, 255, 255, 255)
                 ),
                 floatArrayOf(0f, 0.55f, 1f),
                 Shader.TileMode.CLAMP
