@@ -1,5 +1,7 @@
 package com.galaxymode.basicwidget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.graphics.*
 import android.text.TextPaint
@@ -31,11 +33,14 @@ data class ChecklistWidgetConfig(
 
 object ChecklistWidgetRenderer {
 
+    const val DEFAULT_WIDGET_ID = AppWidgetManager.INVALID_APPWIDGET_ID
     const val MAX_VISIBLE_ITEMS = 12
     const val HEADER_HEIGHT_DP = 34f
     const val OUTER_PADDING_DP = 4f
     const val BODY_BOTTOM_PAD_DP = 6f
     private const val PREFS_NAME = "basic_checklist_widget"
+
+    private fun prefixFor(widgetId: Int): String = if (widgetId > 0) "w_${widgetId}_" else ""
 
     private fun Int.withAlpha(alphaFraction: Float): Int {
         val a = (alphaFraction.coerceIn(0f, 1f) * 255).toInt()
@@ -44,6 +49,36 @@ object ChecklistWidgetRenderer {
 
     private fun luminance(color: Int): Float {
         return (0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)) / 255f
+    }
+
+    fun getPlacedWidgetIds(context: Context): List<Int> {
+        return try {
+            val manager = AppWidgetManager.getInstance(context)
+            manager.getAppWidgetIds(
+                ComponentName(context, ChecklistWidgetProvider::class.java)
+            ).sorted()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun hasCustomConfig(context: Context, widgetId: Int): Boolean {
+        if (widgetId <= 0) return false
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return p.getBoolean("${prefixFor(widgetId)}configured", false)
+    }
+
+    fun deleteConfig(context: Context, widgetId: Int) {
+        if (widgetId <= 0) return
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val pref = prefixFor(widgetId)
+        val editor = p.edit()
+        for (key in p.all.keys) {
+            if (key.startsWith(pref)) {
+                editor.remove(key)
+            }
+        }
+        editor.apply()
     }
 
     fun getDisplayedItems(cfg: ChecklistWidgetConfig): List<ChecklistItem> {
@@ -56,7 +91,11 @@ object ChecklistWidgetRenderer {
         return ordered.take(MAX_VISIBLE_ITEMS)
     }
 
-    fun saveConfig(context: Context, cfg: ChecklistWidgetConfig) {
+    private fun writeWithPrefix(
+        editor: android.content.SharedPreferences.Editor,
+        pref: String,
+        cfg: ChecklistWidgetConfig
+    ) {
         val arr = JSONArray()
         for (item in cfg.items.take(30)) {
             val obj = JSONObject()
@@ -65,25 +104,29 @@ object ChecklistWidgetRenderer {
             obj.put("done", item.done)
             arr.put(obj)
         }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            .putString("title", cfg.title)
-            .putString("itemsJson", arr.toString())
-            .putInt("rectColor", cfg.rectColor)
-            .putFloat("glassAlpha", cfg.glassAlpha.coerceIn(0.06f, 0.80f))
-            .putFloat("cornerRadiusDp", cfg.cornerRadiusDp.coerceIn(4f, 36f))
-            .putInt("textColor", cfg.textColor)
-            .putInt("accentColor", cfg.accentColor)
-            .putString("fontId", cfg.fontId)
-            .putString("fontWeight", cfg.fontWeight)
-            .putBoolean("fontItalic", cfg.fontItalic)
-            .putBoolean("showDividers", cfg.showDividers)
-            .putBoolean("sortDoneToBottom", cfg.sortDoneToBottom)
-            .apply()
+        if (pref.isNotEmpty()) {
+            editor.putBoolean("${pref}configured", true)
+        }
+        editor
+            .putString("${pref}title", cfg.title)
+            .putString("${pref}itemsJson", arr.toString())
+            .putInt("${pref}rectColor", cfg.rectColor)
+            .putFloat("${pref}glassAlpha", cfg.glassAlpha.coerceIn(0.06f, 0.80f))
+            .putFloat("${pref}cornerRadiusDp", cfg.cornerRadiusDp.coerceIn(4f, 36f))
+            .putInt("${pref}textColor", cfg.textColor)
+            .putInt("${pref}accentColor", cfg.accentColor)
+            .putString("${pref}fontId", cfg.fontId)
+            .putString("${pref}fontWeight", cfg.fontWeight)
+            .putBoolean("${pref}fontItalic", cfg.fontItalic)
+            .putBoolean("${pref}showDividers", cfg.showDividers)
+            .putBoolean("${pref}sortDoneToBottom", cfg.sortDoneToBottom)
     }
 
-    fun loadConfig(context: Context): ChecklistWidgetConfig {
-        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val json = p.getString("itemsJson", null)
+    private fun readWithPrefix(
+        p: android.content.SharedPreferences,
+        pref: String
+    ): ChecklistWidgetConfig {
+        val json = p.getString("${pref}itemsJson", null)
         val list = mutableListOf<ChecklistItem>()
         if (!json.isNullOrBlank()) {
             try {
@@ -106,28 +149,93 @@ object ChecklistWidgetRenderer {
         }
 
         return ChecklistWidgetConfig(
-            title = p.getString("title", "Задачи") ?: "Задачи",
+            title = p.getString("${pref}title", "Задачи") ?: "Задачи",
             items = list,
-            rectColor = p.getInt("rectColor", Color.WHITE),
-            glassAlpha = p.getFloat("glassAlpha", 0.20f).coerceIn(0.06f, 0.80f),
-            cornerRadiusDp = p.getFloat("cornerRadiusDp", 20f).coerceIn(4f, 36f),
-            textColor = p.getInt("textColor", Color.WHITE),
-            accentColor = p.getInt("accentColor", Color.parseColor("#34D399")),
-            fontId = p.getString("fontId", "inter") ?: "inter",
-            fontWeight = p.getString("fontWeight", "regular") ?: "regular",
-            fontItalic = p.getBoolean("fontItalic", false),
-            showDividers = p.getBoolean("showDividers", true),
-            sortDoneToBottom = p.getBoolean("sortDoneToBottom", false)
+            rectColor = p.getInt("${pref}rectColor", Color.WHITE),
+            glassAlpha = p.getFloat("${pref}glassAlpha", 0.20f).coerceIn(0.06f, 0.80f),
+            cornerRadiusDp = p.getFloat("${pref}cornerRadiusDp", 20f).coerceIn(4f, 36f),
+            textColor = p.getInt("${pref}textColor", Color.WHITE),
+            accentColor = p.getInt("${pref}accentColor", Color.parseColor("#34D399")),
+            fontId = p.getString("${pref}fontId", "inter") ?: "inter",
+            fontWeight = p.getString("${pref}fontWeight", "regular") ?: "regular",
+            fontItalic = p.getBoolean("${pref}fontItalic", false),
+            showDividers = p.getBoolean("${pref}showDividers", true),
+            sortDoneToBottom = p.getBoolean("${pref}sortDoneToBottom", false)
         )
     }
 
-    fun toggleItemById(context: Context, itemId: Long): ChecklistWidgetConfig {
-        val cfg = loadConfig(context)
+    fun saveConfig(
+        context: Context,
+        cfg: ChecklistWidgetConfig,
+        widgetId: Int = DEFAULT_WIDGET_ID
+    ) {
+        val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+        writeWithPrefix(editor, prefixFor(widgetId), cfg)
+        editor.apply()
+    }
+
+    fun loadConfig(
+        context: Context,
+        widgetId: Int = DEFAULT_WIDGET_ID
+    ): ChecklistWidgetConfig {
+        val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (widgetId > 0) {
+            val pref = prefixFor(widgetId)
+            if (p.getBoolean("${pref}configured", false)) {
+                return readWithPrefix(p, pref)
+            }
+        }
+        return readWithPrefix(p, "")
+    }
+
+    fun applyGlassStyleToAll(
+        context: Context,
+        rectColor: Int,
+        glassAlpha: Float,
+        cornerRadiusDp: Float,
+        textColor: Int,
+        fontId: String,
+        fontWeight: String,
+        fontItalic: Boolean
+    ) {
+        val base = loadConfig(context, DEFAULT_WIDGET_ID).copy(
+            rectColor = rectColor,
+            glassAlpha = glassAlpha,
+            cornerRadiusDp = cornerRadiusDp,
+            textColor = textColor,
+            fontId = fontId,
+            fontWeight = fontWeight,
+            fontItalic = fontItalic
+        )
+        saveConfig(context, base, DEFAULT_WIDGET_ID)
+
+        for (id in getPlacedWidgetIds(context)) {
+            if (hasCustomConfig(context, id)) {
+                val perWidget = loadConfig(context, id).copy(
+                    rectColor = rectColor,
+                    glassAlpha = glassAlpha,
+                    cornerRadiusDp = cornerRadiusDp,
+                    textColor = textColor,
+                    fontId = fontId,
+                    fontWeight = fontWeight,
+                    fontItalic = fontItalic
+                )
+                saveConfig(context, perWidget, id)
+            }
+        }
+    }
+
+    fun toggleItemById(
+        context: Context,
+        itemId: Long,
+        widgetId: Int = DEFAULT_WIDGET_ID
+    ): ChecklistWidgetConfig {
+        val cfg = loadConfig(context, widgetId)
         val updatedItems = cfg.items.map { item ->
             if (item.id == itemId) item.copy(done = !item.done) else item
         }
         val updated = cfg.copy(items = updatedItems)
-        saveConfig(context, updated)
+        saveConfig(context, updated, widgetId)
         return updated
     }
 
