@@ -34,7 +34,9 @@ data class ScheduleWidgetConfig(
     val timeWeight: String = "bold",      // "thin", "regular", "bold"
     val textItalic: Boolean = false,
     val timeItalic: Boolean = false,
-    val showDividers: Boolean = true
+    val showDividers: Boolean = true,
+    val highlightActive: Boolean = true,
+    val accentColor: Int = Color.parseColor("#34D399")
 ) {
     fun itemsForDay(dayIndex: Int): List<ScheduleItem> {
         val safeDay = dayIndex.coerceIn(0, 6)
@@ -56,10 +58,20 @@ data class ResolvedScheduleFont(
     val needsFakeBold: Boolean
 )
 
+private enum class RowTimeState {
+    NORMAL, PAST, ACTIVE, NEXT
+}
+
+private data class ParsedTimeRange(
+    val startMin: Int,
+    val endMin: Int
+)
+
 object ScheduleWidgetRenderer {
 
     const val MAX_ITEMS = 15
     private const val PREFS_NAME = "basic_schedule_widget"
+    private val TIME_REGEX = Regex("""(\d{1,2})\s*[:.]\s*(\d{2})""")
 
     val DAYS_SHORT: List<String> = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
     val DAYS_FULL: List<String> = listOf(
@@ -80,11 +92,17 @@ object ScheduleWidgetRenderer {
         ScheduleFontPreset("exo2", "Техно", "sched_exo2", hasLight = true),
         ScheduleFontPreset("jetbrains", "Код", "sched_jetbrains", hasLight = true),
         ScheduleFontPreset("ibmplex", "Терминал", "sched_ibmplex", hasLight = true),
+        ScheduleFontPreset("firacode", "Фира", "sched_firacode", hasLight = true),
+        ScheduleFontPreset("russo", "Титан", "sched_russo", hasLight = false),
         ScheduleFontPreset("cormorant", "Классика", "sched_cormorant", hasLight = true),
         ScheduleFontPreset("playfair", "Глянец", "sched_playfair", hasLight = false),
         ScheduleFontPreset("merriweather", "Журнал", "sched_merriweather", hasLight = true),
+        ScheduleFontPreset("lora", "Лора", "sched_lora", hasLight = false),
+        ScheduleFontPreset("philosopher", "Философ", "sched_philosopher", hasLight = false),
         ScheduleFontPreset("bitter", "Брусок", "sched_bitter", hasLight = true),
-        ScheduleFontPreset("caveat", "Рукопись", "sched_caveat", hasLight = false)
+        ScheduleFontPreset("balsamiq", "Маркер", "sched_balsamiq", hasLight = false),
+        ScheduleFontPreset("caveat", "Рукопись", "sched_caveat", hasLight = false),
+        ScheduleFontPreset("marck", "Каллиграф", "sched_marck", hasLight = false)
     )
 
     private val fontCache = mutableMapOf<String, ResolvedScheduleFont>()
@@ -115,6 +133,124 @@ object ScheduleWidgetRenderer {
         return (0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)) / 255f
     }
 
+    private fun parseTimeRanges(items: List<ScheduleItem>): List<ParsedTimeRange?> {
+        val rawStartsEnds = items.map { item ->
+            val matches = TIME_REGEX.findAll(item.time).toList()
+            if (matches.isEmpty()) {
+                null
+            } else {
+                val h1 = matches[0].groupValues[1].toIntOrNull()
+                val m1 = matches[0].groupValues[2].toIntOrNull()
+                if (h1 == null || m1 == null || h1 !in 0..23 || m1 !in 0..59) {
+                    null
+                } else {
+                    val start = h1 * 60 + m1
+                    val explicitEnd = if (matches.size >= 2) {
+                        val h2 = matches[1].groupValues[1].toIntOrNull()
+                        val m2 = matches[1].groupValues[2].toIntOrNull()
+                        if (h2 != null && m2 != null && h2 in 0..23 && m2 in 0..59) {
+                            val e = h2 * 60 + m2
+                            if (e > start) e else null
+                        } else null
+                    } else null
+                    start to explicitEnd
+                }
+            }
+        }
+
+        return rawStartsEnds.mapIndexed { idx, pair ->
+            if (pair == null) {
+                null
+            } else {
+                val (start, explicitEnd) = pair
+                val end = if (explicitEnd != null) {
+                    explicitEnd
+                } else {
+                    var nextStart: Int? = null
+                    for (j in (idx + 1) until rawStartsEnds.size) {
+                        val cand = rawStartsEnds[j]?.first
+                        if (cand != null && cand > start) {
+                            nextStart = cand
+                            break
+                        }
+                    }
+                    val inferred = nextStart?.coerceAtMost(start + 60) ?: (start + 45)
+                    inferred.coerceIn(start + 1, 24 * 60)
+                }
+                ParsedTimeRange(start, end)
+            }
+        }
+    }
+
+    private fun computeRowStates(
+        items: List<ScheduleItem>,
+        nowMin: Int
+    ): List<RowTimeState> {
+        val ranges = parseTimeRanges(items)
+        val states = MutableList(items.size) { RowTimeState.NORMAL }
+        var hasActive = false
+
+        for (i in items.indices) {
+            val r = ranges[i] ?: continue
+            when {
+                nowMin in r.startMin until r.endMin -> {
+                    states[i] = RowTimeState.ACTIVE
+                    hasActive = true
+                }
+                nowMin >= r.endMin -> {
+                    states[i] = RowTimeState.PAST
+                }
+            }
+        }
+
+        if (!hasActive) {
+            var bestNextIdx = -1
+            var bestStart = Int.MAX_VALUE
+            for (i in items.indices) {
+                val r = ranges[i] ?: continue
+                if (r.startMin > nowMin && r.startMin < bestStart) {
+                    bestStart = r.startMin
+                    bestNextIdx = i
+                }
+            }
+            if (bestNextIdx >= 0) {
+                states[bestNextIdx] = RowTimeState.NEXT
+            }
+        }
+
+        return states
+    }
+
+    fun getNextHighlightTransitionMs(
+        cfg: ScheduleWidgetConfig,
+        now: Calendar = Calendar.getInstance()
+    ): Long? {
+        if (!cfg.highlightActive) return null
+        val todayItems = cfg.itemsForDay(getCurrentDayIndex())
+            .take(MAX_ITEMS)
+            .filter { it.title.isNotBlank() || it.time.isNotBlank() }
+        if (todayItems.isEmpty()) return null
+
+        val nowMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        val ranges = parseTimeRanges(todayItems)
+
+        var earliestMin = Int.MAX_VALUE
+        for (r in ranges) {
+            if (r == null) continue
+            if (r.startMin > nowMin && r.startMin < earliestMin) earliestMin = r.startMin
+            if (r.endMin in (nowMin + 1) until 24 * 60 && r.endMin < earliestMin) earliestMin = r.endMin
+        }
+        if (earliestMin == Int.MAX_VALUE) return null
+
+        return Calendar.getInstance().apply {
+            timeInMillis = now.timeInMillis
+            set(Calendar.HOUR_OF_DAY, earliestMin / 60)
+            set(Calendar.MINUTE, earliestMin % 60)
+            set(Calendar.SECOND, 1)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
     fun saveConfig(context: Context, cfg: ScheduleWidgetConfig) {
         val weeklyObj = JSONObject()
         for (day in 0..6) {
@@ -142,6 +278,8 @@ object ScheduleWidgetRenderer {
             .putBoolean("textItalic", cfg.textItalic)
             .putBoolean("timeItalic", cfg.timeItalic)
             .putBoolean("showDividers", cfg.showDividers)
+            .putBoolean("highlightActive", cfg.highlightActive)
+            .putInt("accentColor", cfg.accentColor)
             .apply()
     }
 
@@ -174,7 +312,6 @@ object ScheduleWidgetRenderer {
             } catch (_: Exception) {
             }
         } else {
-            // Перенос расписания из старой версии в сегодняшний день
             val legacyJson = p.getString("itemsJson", null)
             if (!legacyJson.isNullOrBlank()) {
                 try {
@@ -198,7 +335,9 @@ object ScheduleWidgetRenderer {
             timeWeight = p.getString("timeWeight", "bold") ?: "bold",
             textItalic = p.getBoolean("textItalic", false),
             timeItalic = p.getBoolean("timeItalic", false),
-            showDividers = p.getBoolean("showDividers", true)
+            showDividers = p.getBoolean("showDividers", true),
+            highlightActive = p.getBoolean("highlightActive", true),
+            accentColor = p.getInt("accentColor", Color.parseColor("#34D399"))
         )
     }
 
@@ -269,9 +408,9 @@ object ScheduleWidgetRenderer {
             textAlign = align
             if (isLightColor) {
                 setShadowLayer(
-                    (sizePx * 0.08f).coerceIn(1.2f, 3.5f),
+                    (sizePx * 0.08f).coerceIn(1.2f, 3.0f),
                     0f,
-                    (sizePx * 0.04f).coerceIn(0.8f, 2f),
+                    (sizePx * 0.04f).coerceIn(0.8f, 2.0f),
                     Color.argb(105, 0, 0, 0)
                 )
             }
@@ -293,7 +432,7 @@ object ScheduleWidgetRenderer {
         val canvas = Canvas(output)
 
         val density = context.resources.displayMetrics.density
-        val inset = (min(w, h) * 0.028f).coerceIn(6f, 14f)
+        val inset = (min(w, h) * 0.028f).coerceIn(5f, 12f)
         val cardRect = RectF(inset, inset, w - inset, h - inset)
         val radius = (cfg.cornerRadiusDp * density * radiusScale)
             .coerceIn(4f, min(cardRect.width(), cardRect.height()) * 0.35f)
@@ -301,22 +440,19 @@ object ScheduleWidgetRenderer {
             addRoundRect(cardRect, radius, radius, Path.Direction.CW)
         }
 
-        // 1. Мягкая парящая тень под стеклом
-        val shadowLayer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
-        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.argb(72, 0, 0, 0)
-            maskFilter = BlurMaskFilter((inset * 0.9f).coerceAtLeast(4f), BlurMaskFilter.Blur.NORMAL)
+        // 1. Мягкая парящая тень (без saveLayer/BlurMaskFilter — стабильно на One UI)
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        for (step in 3 downTo 1) {
+            val spread = step * (inset * 0.28f)
+            shadowPaint.color = Color.argb(14 * (4 - step), 0, 0, 0)
+            val sRect = RectF(
+                cardRect.left - spread * 0.4f,
+                cardRect.top + spread * 0.35f,
+                cardRect.right + spread * 0.4f,
+                cardRect.bottom + spread
+            )
+            canvas.drawRoundRect(sRect, radius + spread * 0.25f, radius + spread * 0.25f, shadowPaint)
         }
-        val shadowRect = RectF(cardRect).apply { offset(0f, inset * 0.28f) }
-        canvas.drawRoundRect(shadowRect, radius, radius, shadowPaint)
-        val cutShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.BLACK
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
-        }
-        canvas.drawPath(cardPath, cutShadowPaint)
-        canvas.restoreToCount(shadowLayer)
 
         // 2. Полупрозрачное тело плавающего стекла с диагональным переливом
         val topAlpha = (cfg.glassAlpha * 1.15f).coerceIn(0.08f, 0.88f)
@@ -382,6 +518,15 @@ object ScheduleWidgetRenderer {
             canvas.drawText(DAYS_FULL[safeDay], cx, cy - emptySubSize * 0.35f, emptyTitlePaint)
             canvas.drawText("Нет событий · нажмите, чтобы добавить", cx, cy + emptySubSize * 1.25f, emptySubPaint)
         } else {
+            val isToday = safeDay == getCurrentDayIndex()
+            val nowCal = Calendar.getInstance()
+            val nowMin = nowCal.get(Calendar.HOUR_OF_DAY) * 60 + nowCal.get(Calendar.MINUTE)
+            val rowStates = if (cfg.highlightActive && isToday) {
+                computeRowStates(activeItems, nowMin)
+            } else {
+                List(activeItems.size) { RowTimeState.NORMAL }
+            }
+
             val count = activeItems.size
             val rowH = innerH / count.toFloat()
             val maxFontByHeight = rowH * 0.56f
@@ -399,32 +544,88 @@ object ScheduleWidgetRenderer {
                 cfg.timeColor, timeSize, Paint.Align.RIGHT
             )
 
-            val titleTextPaint = TextPaint(titlePaint)
             val titleFm = titlePaint.fontMetrics
             val timeFm = timePaint.fontMetrics
             val gapPx = (innerW * 0.045f).coerceIn(10f, 24f)
 
             val isDarkCard = luminance(cfg.rectColor) < 0.35f
-            val dividerColor = if (isDarkCard) {
-                Color.argb(34, 255, 255, 255)
-            } else {
-                Color.argb(46, 255, 255, 255)
-            }
+            val dividerColor = if (isDarkCard) Color.argb(34, 255, 255, 255) else Color.argb(46, 255, 255, 255)
             val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = dividerColor
                 strokeWidth = (1f * radiusScale).coerceIn(0.8f, 1.5f)
             }
 
+            val highlightBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = cfg.accentColor.withAlpha(0.22f)
+            }
+            val highlightStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = (1.1f * radiusScale).coerceIn(0.8f, 1.6f)
+                color = cfg.accentColor.withAlpha(0.55f)
+            }
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                color = cfg.accentColor
+            }
+            val dotRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = (1.4f * radiusScale).coerceIn(1f, 2f)
+                color = cfg.accentColor
+            }
+
             for (i in activeItems.indices) {
                 val item = activeItems[i]
+                val state = rowStates[i]
                 val rowTop = innerTop + i * rowH
                 val rowCenterY = rowTop + rowH / 2f
+
+                val rowPadX = (padX * 0.35f).coerceIn(4f, 10f)
+                if (state == RowTimeState.ACTIVE) {
+                    val pillMarginY = (rowH * 0.08f).coerceIn(1.5f, 5f)
+                    val pillRect = RectF(
+                        innerLeft - rowPadX,
+                        rowTop + pillMarginY,
+                        innerRight + rowPadX,
+                        rowTop + rowH - pillMarginY
+                    )
+                    val pillR = (rowH * 0.28f).coerceIn(6f, 14f)
+                    canvas.drawRoundRect(pillRect, pillR, pillR, highlightBgPaint)
+                    canvas.drawRoundRect(pillRect, pillR, pillR, highlightStrokePaint)
+                }
+
+                val alphaMult = when (state) {
+                    RowTimeState.PAST -> 0.45f
+                    else -> 1.0f
+                }
+                val currentTitleColor = cfg.textColor.withAlpha(alphaMult)
+                val currentTimeColor = when (state) {
+                    RowTimeState.ACTIVE -> cfg.accentColor
+                    RowTimeState.NEXT -> cfg.accentColor.withAlpha(0.92f)
+                    else -> cfg.timeColor.withAlpha(alphaMult)
+                }
+                titlePaint.color = currentTitleColor
+                timePaint.color = currentTimeColor
+
+                val dotRadius = (titleSize * 0.20f).coerceIn(2.6f, 5.2f)
+                val hasDot = state == RowTimeState.ACTIVE || state == RowTimeState.NEXT
+                val textStartX = if (hasDot) {
+                    val dotCx = innerLeft + dotRadius
+                    if (state == RowTimeState.ACTIVE) {
+                        canvas.drawCircle(dotCx, rowCenterY, dotRadius, dotPaint)
+                    } else {
+                        canvas.drawCircle(dotCx, rowCenterY, dotRadius * 0.85f, dotRingPaint)
+                    }
+                    innerLeft + dotRadius * 2f + (titleSize * 0.38f).coerceIn(5f, 11f)
+                } else {
+                    innerLeft
+                }
 
                 val timeStr = item.time.trim()
                 val titleStr = item.title.trim()
 
                 val timeW = if (timeStr.isNotEmpty()) {
-                    timePaint.measureText(timeStr).coerceAtMost(innerW * 0.42f)
+                    timePaint.measureText(timeStr).coerceAtMost(innerW * 0.44f)
                 } else {
                     0f
                 }
@@ -435,18 +636,18 @@ object ScheduleWidgetRenderer {
                 }
 
                 if (titleStr.isNotEmpty()) {
-                    val maxTitleW = (innerW - timeW - if (timeW > 0f) gapPx else 0f).coerceAtLeast(24f)
+                    val maxTitleW = (innerRight - textStartX - timeW - if (timeW > 0f) gapPx else 0f).coerceAtLeast(24f)
                     val fittedTitle = TextUtils.ellipsize(
                         titleStr,
-                        titleTextPaint,
+                        TextPaint(titlePaint),
                         maxTitleW,
                         TextUtils.TruncateAt.END
                     ).toString()
                     val titleBaselineY = rowCenterY - (titleFm.ascent + titleFm.descent) / 2f
-                    canvas.drawText(fittedTitle, innerLeft, titleBaselineY, titlePaint)
+                    canvas.drawText(fittedTitle, textStartX, titleBaselineY, titlePaint)
                 }
 
-                if (cfg.showDividers && i < count - 1) {
+                if (cfg.showDividers && i < count - 1 && state != RowTimeState.ACTIVE && rowStates[i + 1] != RowTimeState.ACTIVE) {
                     val divY = rowTop + rowH
                     canvas.drawLine(innerLeft, divY, innerRight, divY, dividerPaint)
                 }
@@ -455,16 +656,16 @@ object ScheduleWidgetRenderer {
         canvas.restore()
 
         // 5. Тонкая стеклянная окантовка по периметру
-        val borderWidth = (1.6f * density * radiusScale).coerceIn(1.2f, 2.6f)
+        val borderWidth = (1.6f * density * radiusScale).coerceIn(1.2f, 2.5f)
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = borderWidth
             shader = LinearGradient(
                 cardRect.left, cardRect.top, cardRect.right, cardRect.bottom,
                 intArrayOf(
-                    Color.argb(145, 255, 255, 255),
-                    Color.argb(42, 255, 255, 255),
-                    Color.argb(85, 255, 255, 255)
+                    Color.argb(150, 255, 255, 255),
+                    Color.argb(46, 255, 255, 255),
+                    Color.argb(92, 255, 255, 255)
                 ),
                 floatArrayOf(0f, 0.55f, 1f),
                 Shader.TileMode.CLAMP
