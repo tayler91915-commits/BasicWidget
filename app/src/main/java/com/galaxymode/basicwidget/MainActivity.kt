@@ -1,8 +1,12 @@
 package com.galaxymode.basicwidget
 
+import android.Manifest
 import android.app.AlarmManager
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
@@ -54,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +66,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -93,6 +101,7 @@ class MainActivity : ComponentActivity() {
         val initialSection = when (intent?.getStringExtra("open_section")) {
             "media" -> 1
             "schedule" -> 2
+            "reminder" -> 3
             else -> 0
         }
 
@@ -129,12 +138,24 @@ private fun hasClockBackgroundFiles(context: Context): Boolean {
         File(context.filesDir, "subject_photo.png").exists()
 }
 
+private fun hasNotificationPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
+}
+
 private fun isBackgroundReady(context: Context): Boolean {
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val alarmOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
     val batteryOk = pm.isIgnoringBatteryOptimizations(context.packageName)
-    return alarmOk && batteryOk
+    val notifOk = hasNotificationPermission(context)
+    return alarmOk && batteryOk && notifOk
 }
 
 private fun formatSpeed(speed: Float): String {
@@ -153,12 +174,19 @@ fun BasicWidgetApp(initialSection: Int = 0) {
     var showSystemDialog by remember { mutableStateOf(false) }
     var bgReady by remember { mutableStateOf(isBackgroundReady(context)) }
 
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {
+        bgReady = isBackgroundReady(context)
+    }
+
     // Автообновление всех установленных виджетов при открытии приложения
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             try { ClockWidgetProvider.updateAll(context) } catch (_: Throwable) {}
             try { MediaWidgetProvider.updateAll(context) } catch (_: Throwable) {}
             try { ScheduleWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+            try { ReminderWidgetProvider.updateAll(context) } catch (_: Throwable) {}
         }
     }
 
@@ -222,7 +250,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
             }
         }
 
-        // Переключатель 3 независимых разделов (каждый раздел = отдельный виджет)
+        // Переключатель 4 независимых разделов (каждый раздел = отдельный виджет)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -230,12 +258,13 @@ fun BasicWidgetApp(initialSection: Int = 0) {
                 .background(SurfaceCard)
                 .border(1.dp, Hairline, RoundedCornerShape(14.dp))
                 .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             listOf(
-                0 to ("Часы" to 0.78f),
-                1 to ("Фото/Видео" to 1.08f),
-                2 to ("Расписание" to 1.08f)
+                0 to ("Часы" to 0.68f),
+                1 to ("Фото/Видео" to 1.06f),
+                2 to ("Расписание" to 1.06f),
+                3 to ("Напоминания" to 1.20f)
             ).forEach { (sectionId, meta) ->
                 val (label, weight) = meta
                 val selected = activeSection == sectionId
@@ -253,13 +282,13 @@ fun BasicWidgetApp(initialSection: Int = 0) {
                         .clip(RoundedCornerShape(11.dp))
                         .background(bgColor)
                         .clickable { activeSection = sectionId }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                        .padding(vertical = 8.dp, horizontal = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = label,
                         color = txtColor,
-                        fontSize = 12.sp,
+                        fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,
                         softWrap = false,
@@ -274,7 +303,8 @@ fun BasicWidgetApp(initialSection: Int = 0) {
         when (activeSection) {
             0 -> ClockWidgetSection(modifier = Modifier.weight(1f))
             1 -> MediaWidgetSection(modifier = Modifier.weight(1f))
-            else -> ScheduleWidgetSection(modifier = Modifier.weight(1f))
+            2 -> ScheduleWidgetSection(modifier = Modifier.weight(1f))
+            else -> ReminderWidgetSection(modifier = Modifier.weight(1f))
         }
     }
 
@@ -283,6 +313,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val alarmOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) am.canScheduleExactAlarms() else true
         val batteryOk = pm.isIgnoringBatteryOptimizations(context.packageName)
+        val notifOk = hasNotificationPermission(context)
 
         AlertDialog(
             onDismissRequest = {
@@ -302,19 +333,23 @@ fun BasicWidgetApp(initialSection: Int = 0) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Для точного хода часов, смены расписания в 00:00 и плавного видеовиджета (30 FPS) нужны два разрешения:",
+                        text = "Для точного хода часов, смены расписания в 00:00, пуш-уведомлений напоминаний и видеовиджета (30 FPS) нужны разрешения:",
                         color = TextSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     )
                     StatusRow("Точные будильники", alarmOk)
                     StatusRow("Без ограничений батареи", batteryOk)
+                    StatusRow("Пуш-уведомления", notifOk)
                 }
             },
             confirmButton = {
                 TextButton(
                     onClick = {
                         when {
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifOk -> {
+                                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmOk -> {
                                 context.startActivity(
                                     Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
@@ -337,7 +372,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
                     }
                 ) {
                     Text(
-                        text = if (alarmOk && batteryOk) "Готово" else "Настроить",
+                        text = if (alarmOk && batteryOk && notifOk) "Готово" else "Настроить",
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1174,7 +1209,7 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
                     .padding(14.dp)
             ) {
                 Text(
-                    text = "Отдельный виджет «Basic Widget — Фото/Видео» работает одновременно и независимо от виджета часов.",
+                    text = "Отдельный виджет «Basic Widget — Фото/Видео» работает одновременно и независимо от остальных виджетов.",
                     color = TextMuted,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
@@ -1277,7 +1312,6 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
 
         Spacer(Modifier.height(10.dp))
 
-        // Кнопки дней недели: Пн–Пт (нейтральные), Сб и Вс (красные)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1441,6 +1475,761 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ReminderWidgetSection(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+
+    var reminderConfig by remember { mutableStateOf(ReminderWidgetRenderer.loadConfig(context)) }
+    var activeTab by remember { mutableIntStateOf(0) }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var notifGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notifGranted = granted || hasNotificationPermission(context)
+        if (notifGranted) {
+            Toast.makeText(context, "Пуш-уведомления включены", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Живое обновление таймера в предпросмотре и автопереход к следующему напоминанию
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000L)
+            nowMs = System.currentTimeMillis()
+            ReminderWidgetProvider.processDueReminders(context)
+            reminderConfig = ReminderWidgetRenderer.loadConfig(context)
+        }
+    }
+
+    val previewBitmap = remember(reminderConfig, nowMs) {
+        ReminderWidgetRenderer.render(
+            context = context,
+            width = 900,
+            height = 360,
+            cfg = reminderConfig,
+            radiusScale = 1f,
+            nowMs = nowMs
+        )
+    }
+
+    fun persistAndSync(updated: ReminderWidgetConfig) {
+        reminderConfig = updated
+        ReminderWidgetRenderer.saveConfig(context, updated)
+        ReminderWidgetProvider.updateAll(context)
+        nowMs = System.currentTimeMillis()
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        // Живой предпросмотр стеклянного окна напоминаний
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(176.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
+
+            Image(
+                bitmap = previewBitmap.asImageBitmap(),
+                contentDescription = "Предпросмотр виджета напоминаний",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp),
+                contentScale = ContentScale.Fit
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifGranted) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(StatusAmber.copy(alpha = 0.12f))
+                    .border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .clickable { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Разрешите пуш-уведомления для напоминаний",
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Включить",
+                    color = StatusAmber,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(SurfaceCard)
+                .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("Список", "Шрифт", "Стиль").forEachIndexed { index, title ->
+                val selected = activeTab == index
+                val bgColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else Color.Transparent,
+                    label = "remTabBg"
+                )
+                val txtColor by animateColorAsState(
+                    targetValue = if (selected) Color.Black else TextSecondary,
+                    label = "remTabTxt"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bgColor)
+                        .clickable { activeTab = index }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = title,
+                        color = txtColor,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (activeTab) {
+                0 -> ReminderListTab(
+                    config = reminderConfig,
+                    nowMs = nowMs,
+                    onPersist = { persistAndSync(it) }
+                )
+                1 -> ReminderFontTab(reminderConfig) { reminderConfig = it }
+                2 -> ReminderStyleTab(reminderConfig) { reminderConfig = it }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 14.dp)
+        ) {
+            Button(
+                onClick = {
+                    persistAndSync(reminderConfig)
+                    val msg = if (ReminderWidgetProvider.hasActiveWidgets(context)) {
+                        "Виджет напоминаний обновлён"
+                    } else {
+                        "Сохранено! Добавь виджет «Basic Widget — Напоминания» на рабочий стол"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color.Black
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+            ) {
+                Text(
+                    text = "Применить к виджету",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderListTab(
+    config: ReminderWidgetConfig,
+    nowMs: Long,
+    onPersist: (ReminderWidgetConfig) -> Unit
+) {
+    val context = LocalContext.current
+
+    var draftTitle by rememberSaveable { mutableStateOf("") }
+    var draftNotifyText by rememberSaveable { mutableStateOf("") }
+
+    val defaultCal = remember {
+        Calendar.getInstance().apply {
+            add(Calendar.HOUR_OF_DAY, 1)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }
+    var selYear by rememberSaveable { mutableIntStateOf(defaultCal.get(Calendar.YEAR)) }
+    var selMonth by rememberSaveable { mutableIntStateOf(defaultCal.get(Calendar.MONTH)) }
+    var selDay by rememberSaveable { mutableIntStateOf(defaultCal.get(Calendar.DAY_OF_MONTH)) }
+    var selHour by rememberSaveable { mutableIntStateOf(defaultCal.get(Calendar.HOUR_OF_DAY)) }
+    var selMinute by rememberSaveable { mutableIntStateOf(defaultCal.get(Calendar.MINUTE)) }
+
+    val selectedTriggerMs = remember(selYear, selMonth, selDay, selHour, selMinute) {
+        Calendar.getInstance().apply {
+            set(Calendar.YEAR, selYear)
+            set(Calendar.MONTH, selMonth)
+            set(Calendar.DAY_OF_MONTH, selDay)
+            set(Calendar.HOUR_OF_DAY, selHour)
+            set(Calendar.MINUTE, selMinute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    val dateDisplay = remember(selectedTriggerMs, nowMs) {
+        val label = ReminderWidgetRenderer.formatEventDateLabel(selectedTriggerMs, nowMs)
+        val numeric = SimpleDateFormat("dd.MM", Locale.getDefault()).format(Date(selectedTriggerMs))
+        if (label == numeric) numeric else "$label · $numeric"
+    }
+    val timeDisplay = remember(selHour, selMinute) {
+        String.format(Locale.US, "%02d:%02d", selHour, selMinute)
+    }
+
+    // Карточка добавления нового напоминания
+    MinimalSection {
+        Text(
+            text = "Новое напоминание",
+            color = TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+
+        MinimalTextInput(
+            value = draftTitle,
+            placeholder = "Событие",
+            modifier = Modifier.fillMaxWidth(),
+            onValueChange = { draftTitle = it }
+        )
+
+        MinimalTextInput(
+            value = draftNotifyText,
+            placeholder = "Текст пуш-уведомления (напр. Пей воду)",
+            modifier = Modifier.fillMaxWidth(),
+            onValueChange = { draftNotifyText = it }
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1.25f)
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceElevated)
+                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                    .clickable {
+                        DatePickerDialog(
+                            context,
+                            { _, y, m, d ->
+                                selYear = y
+                                selMonth = m
+                                selDay = d
+                            },
+                            selYear,
+                            selMonth,
+                            selDay
+                        ).show()
+                    }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = "Дата: $dateDisplay",
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(0.85f)
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceElevated)
+                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                    .clickable {
+                        TimePickerDialog(
+                            context,
+                            { _, h, min ->
+                                selHour = h
+                                selMinute = min
+                            },
+                            selHour,
+                            selMinute,
+                            true
+                        ).show()
+                    }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Время: $timeDisplay",
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White)
+                .clickable {
+                    val cleanTitle = draftTitle.trim()
+                    if (cleanTitle.isEmpty()) {
+                        Toast.makeText(context, "Введите название события", Toast.LENGTH_SHORT).show()
+                        return@clickable
+                    }
+                    if (selectedTriggerMs <= System.currentTimeMillis()) {
+                        Toast.makeText(context, "Выберите будущее время", Toast.LENGTH_SHORT).show()
+                        return@clickable
+                    }
+                    val newItem = ReminderItem(
+                        id = System.currentTimeMillis(),
+                        title = cleanTitle,
+                        notifyText = draftNotifyText.trim(),
+                        triggerAtMs = selectedTriggerMs,
+                        notified = false
+                    )
+                    val updated = config.copy(
+                        items = (config.items + newItem).sortedBy { it.triggerAtMs }
+                    )
+                    onPersist(updated)
+                    draftTitle = ""
+                    draftNotifyText = ""
+                    Toast.makeText(context, "Напоминание добавлено", Toast.LENGTH_SHORT).show()
+                }
+                .padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "+  Добавить напоминание",
+                color = Color.Black,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+
+    val upcoming = config.items.filter { !it.notified && it.triggerAtMs > nowMs }
+    val past = config.items.filter { it.notified || it.triggerAtMs <= nowMs }
+
+    // Список активных напоминаний
+    MinimalSection {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Очередь напоминаний",
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "${upcoming.size}",
+                color = TextMuted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        if (upcoming.isEmpty()) {
+            Text(
+                text = "Активных напоминаний нет — виджет покажет «Напоминаний не найдено».",
+                color = TextMuted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                upcoming.forEachIndexed { idx, item ->
+                    val isNext = idx == 0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SurfaceElevated)
+                            .border(
+                                1.dp,
+                                if (isNext) Color.White.copy(alpha = 0.28f) else Hairline,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = item.title,
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (item.notifyText.isNotBlank()) {
+                                Text(
+                                    text = "Пуш: ${item.notifyText}",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = "${ReminderWidgetRenderer.formatEventDateLabel(item.triggerAtMs, nowMs)} · ${ReminderWidgetRenderer.formatEventTime(item.triggerAtMs)} (${ReminderWidgetRenderer.formatTimeRemaining(item.triggerAtMs, nowMs)})",
+                                color = if (isNext) StatusGreen else TextMuted,
+                                fontSize = 11.sp
+                            )
+                        }
+
+                        Spacer(Modifier.width(8.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SurfaceCard)
+                                .border(1.dp, Hairline, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    val updated = config.copy(
+                                        items = config.items.filterNot { it.id == item.id }
+                                    )
+                                    onPersist(updated)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "×",
+                                color = TextSecondary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (past.isNotEmpty()) {
+            HorizontalDivider(color = Hairline, thickness = 1.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Завершённые (${past.size})",
+                    color = TextMuted,
+                    fontSize = 12.sp
+                )
+                Text(
+                    text = "Очистить",
+                    color = DangerTint,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(DangerTint.copy(alpha = 0.1f))
+                        .clickable {
+                            val updated = config.copy(items = upcoming)
+                            onPersist(updated)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderFontTab(
+    config: ReminderWidgetConfig,
+    onUpdate: (ReminderWidgetConfig) -> Unit
+) {
+    val context = LocalContext.current
+    var editingTime by remember { mutableStateOf(false) }
+
+    val selectedFontId = if (editingTime) config.timeFontId else config.textFontId
+    val selectedWeight = if (editingTime) config.timeWeight else config.textWeight
+    val selectedItalic = if (editingTime) config.timeItalic else config.textItalic
+    val sampleText = if (editingTime) "18:30" else "Текст"
+    val rows = remember { ReminderWidgetRenderer.FONT_PRESETS.chunked(3) }
+
+    MinimalSection {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(false to "Текст события", true to "Время и таймер").forEach { (isTime, label) ->
+                val active = editingTime == isTime
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) Color.White else SurfaceElevated)
+                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp))
+                        .clickable { editingTime = isTime }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.Black else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        Text("Начертание", color = TextSecondary, fontSize = 12.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(
+                "thin" to "Тонкий",
+                "regular" to "Обычный",
+                "bold" to "Жирный"
+            ).forEach { (weightId, label) ->
+                val active = selectedWeight == weightId
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (active) Color.White else SurfaceElevated)
+                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp))
+                        .clickable {
+                            onUpdate(
+                                if (editingTime) config.copy(timeWeight = weightId)
+                                else config.copy(textWeight = weightId)
+                            )
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.Black else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        MinimalSwitchRow(
+            title = if (editingTime) "Курсив для времени" else "Курсив для текста",
+            checked = selectedItalic,
+            onCheckedChange = { checked ->
+                onUpdate(
+                    if (editingTime) config.copy(timeItalic = checked)
+                    else config.copy(textItalic = checked)
+                )
+            }
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        rows.forEach { rowPresets ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                rowPresets.forEach { preset ->
+                    val selected = selectedFontId == preset.id
+                    val resolved = remember(preset.id, selectedWeight) {
+                        ReminderWidgetRenderer.resolveFont(context, preset.id, selectedWeight)
+                    }
+                    val fontFamily = remember(resolved.typeface) {
+                        FontFamily(resolved.typeface)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(78.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (selected) Color.White else SurfaceCard)
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) Color.White else Hairline,
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .clickable {
+                                onUpdate(
+                                    if (editingTime) config.copy(timeFontId = preset.id)
+                                    else config.copy(textFontId = preset.id)
+                                )
+                            }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = sampleText,
+                                fontFamily = fontFamily,
+                                fontStyle = if (selectedItalic) FontStyle.Italic else FontStyle.Normal,
+                                fontWeight = if (resolved.needsFakeBold) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) Color.Black else TextPrimary,
+                                fontSize = if (preset.id in listOf("unbounded", "jetbrains", "ibmplex", "firacode", "russo")) 15.sp else 18.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
+                        Text(
+                            text = preset.title,
+                            color = if (selected) Color.Black.copy(alpha = 0.65f) else TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                repeat(3 - rowPresets.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderStyleTab(
+    config: ReminderWidgetConfig,
+    onUpdate: (ReminderWidgetConfig) -> Unit
+) {
+    val glassPalette = listOf(
+        AndroidColor.WHITE,
+        AndroidColor.parseColor("#CBD5E1"),
+        AndroidColor.parseColor("#0B0B0F"),
+        AndroidColor.parseColor("#1E293B"),
+        AndroidColor.parseColor("#38BDF8"),
+        AndroidColor.parseColor("#2563EB"),
+        AndroidColor.parseColor("#8B5CF6"),
+        AndroidColor.parseColor("#EC4899"),
+        AndroidColor.parseColor("#10B981"),
+        AndroidColor.parseColor("#14B8A6"),
+        AndroidColor.parseColor("#F59E0B"),
+        AndroidColor.parseColor("#EF4444")
+    )
+
+    val textPalette = listOf(
+        AndroidColor.WHITE,
+        AndroidColor.parseColor("#CBD5E1"),
+        AndroidColor.parseColor("#FDE68A"),
+        AndroidColor.parseColor("#67E8F9"),
+        AndroidColor.parseColor("#38BDF8"),
+        AndroidColor.parseColor("#A78BFA"),
+        AndroidColor.parseColor("#FB7185"),
+        AndroidColor.parseColor("#34D399"),
+        AndroidColor.parseColor("#1E293B"),
+        AndroidColor.parseColor("#0B0B0F")
+    )
+
+    MinimalSection {
+        ColorSwatchRow(
+            label = "Цвет окна (стекла)",
+            palette = glassPalette,
+            selectedColor = config.rectColor,
+            onSelect = { onUpdate(config.copy(rectColor = it)) }
+        )
+
+        MinimalSlider(
+            label = "Плотность стекла",
+            valueText = "${(config.glassAlpha * 100).roundToInt()}%",
+            value = config.glassAlpha,
+            range = 0.06f..0.80f,
+            onValueChange = { onUpdate(config.copy(glassAlpha = it)) }
+        )
+
+        MinimalSlider(
+            label = "Скругление углов",
+            valueText = "${config.cornerRadiusDp.roundToInt()} dp",
+            value = config.cornerRadiusDp,
+            range = 4f..36f,
+            onValueChange = { onUpdate(config.copy(cornerRadiusDp = it)) }
+        )
+    }
+
+    MinimalSection {
+        ColorSwatchRow(
+            label = "Цвет текста события",
+            palette = textPalette,
+            selectedColor = config.textColor,
+            onSelect = { onUpdate(config.copy(textColor = it)) }
+        )
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        ColorSwatchRow(
+            label = "Цвет времени",
+            palette = textPalette,
+            selectedColor = config.timeColor,
+            onSelect = { onUpdate(config.copy(timeColor = it)) }
+        )
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        ColorSwatchRow(
+            label = "Цвет таймера (сколько осталось)",
+            palette = textPalette,
+            selectedColor = config.countdownColor,
+            onSelect = { onUpdate(config.copy(countdownColor = it)) }
+        )
     }
 }
 
