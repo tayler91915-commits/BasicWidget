@@ -20,7 +20,10 @@ data class ReminderItem(
     val title: String = "",
     val notifyText: String = "",
     val triggerAtMs: Long = 0L,
-    val notified: Boolean = false
+    val notified: Boolean = false,
+    val repeatMode: String = "none",  // "none", "daily", "weekdays", "weekends", "interval"
+    val intervalHours: Int = 2,       // 1..12 (для режима "interval")
+    val quietNight: Boolean = true    // пропуск ночи 23:00–08:00 для режима "interval"
 )
 
 data class ReminderFontPreset(
@@ -53,6 +56,14 @@ data class ResolvedReminderFont(
 object ReminderWidgetRenderer {
 
     private const val PREFS_NAME = "basic_reminder_widget"
+
+    val REPEAT_MODES: List<Pair<String, String>> = listOf(
+        "none" to "Один раз",
+        "daily" to "Каждый день",
+        "weekdays" to "Будни",
+        "weekends" to "Выходные",
+        "interval" to "Каждые N ч"
+    )
 
     val FONT_PRESETS: List<ReminderFontPreset> = listOf(
         ReminderFontPreset("inter", "Интер", "sched_inter"),
@@ -92,6 +103,126 @@ object ReminderWidgetRenderer {
         return (0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)) / 255f
     }
 
+    private fun formatHoursRu(hours: Int): String {
+        val mod100 = hours % 100
+        val mod10 = hours % 10
+        val word = when {
+            mod100 in 11..14 -> "часов"
+            mod10 == 1 -> "час"
+            mod10 in 2..4 -> "часа"
+            else -> "часов"
+        }
+        return "$hours $word"
+    }
+
+    fun formatRepeatLabel(item: ReminderItem): String {
+        return formatRepeatLabel(item.repeatMode, item.intervalHours, item.quietNight)
+    }
+
+    fun formatRepeatLabel(repeatMode: String, intervalHours: Int, quietNight: Boolean): String {
+        return when (repeatMode) {
+            "daily" -> "Каждый день"
+            "weekdays" -> "По будням"
+            "weekends" -> "По выходным"
+            "interval" -> {
+                val base = "Каждые ${formatHoursRu(intervalHours.coerceIn(1, 12))}"
+                if (quietNight) "$base (днём)" else base
+            }
+            else -> "Один раз"
+        }
+    }
+
+    fun computeNextOccurrence(item: ReminderItem, afterMs: Long = System.currentTimeMillis()): Long? {
+        if (item.repeatMode == "none" || item.triggerAtMs <= 0L) return null
+
+        val minTargetMs = maxOf(afterMs, item.triggerAtMs) + 1_000L
+        val origCal = Calendar.getInstance().apply { timeInMillis = item.triggerAtMs }
+        val targetHour = origCal.get(Calendar.HOUR_OF_DAY)
+        val targetMinute = origCal.get(Calendar.MINUTE)
+
+        return when (item.repeatMode) {
+            "daily" -> {
+                val cal = Calendar.getInstance().apply {
+                    timeInMillis = minTargetMs
+                    set(Calendar.HOUR_OF_DAY, targetHour)
+                    set(Calendar.MINUTE, targetMinute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                if (cal.timeInMillis <= minTargetMs) {
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                }
+                cal.timeInMillis
+            }
+            "weekdays" -> {
+                val cal = Calendar.getInstance().apply {
+                    timeInMillis = minTargetMs
+                    set(Calendar.HOUR_OF_DAY, targetHour)
+                    set(Calendar.MINUTE, targetMinute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                if (cal.timeInMillis <= minTargetMs) {
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                }
+                var guard = 0
+                while (guard < 10) {
+                    val dow = cal.get(Calendar.DAY_OF_WEEK)
+                    if (dow != Calendar.SATURDAY && dow != Calendar.SUNDAY) break
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                    guard++
+                }
+                cal.timeInMillis
+            }
+            "weekends" -> {
+                val cal = Calendar.getInstance().apply {
+                    timeInMillis = minTargetMs
+                    set(Calendar.HOUR_OF_DAY, targetHour)
+                    set(Calendar.MINUTE, targetMinute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                if (cal.timeInMillis <= minTargetMs) {
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                }
+                var guard = 0
+                while (guard < 10) {
+                    val dow = cal.get(Calendar.DAY_OF_WEEK)
+                    if (dow == Calendar.SATURDAY || dow == Calendar.SUNDAY) break
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                    guard++
+                }
+                cal.timeInMillis
+            }
+            "interval" -> {
+                val stepMs = item.intervalHours.coerceIn(1, 12) * 3_600_000L
+                val diff = (minTargetMs - item.triggerAtMs).coerceAtLeast(0L)
+                val steps = (diff / stepMs) + 1L
+                var nextMs = item.triggerAtMs + steps * stepMs
+                if (item.quietNight) {
+                    val cal = Calendar.getInstance().apply { timeInMillis = nextMs }
+                    val h = cal.get(Calendar.HOUR_OF_DAY)
+                    if (h >= 23) {
+                        cal.add(Calendar.DAY_OF_YEAR, 1)
+                        cal.set(Calendar.HOUR_OF_DAY, 8)
+                        cal.set(Calendar.MINUTE, 0)
+                        cal.set(Calendar.SECOND, 0)
+                        cal.set(Calendar.MILLISECOND, 0)
+                        nextMs = cal.timeInMillis
+                    } else if (h < 8) {
+                        cal.set(Calendar.HOUR_OF_DAY, 8)
+                        cal.set(Calendar.MINUTE, 0)
+                        cal.set(Calendar.SECOND, 0)
+                        cal.set(Calendar.MILLISECOND, 0)
+                        nextMs = cal.timeInMillis
+                    }
+                }
+                nextMs
+            }
+            else -> null
+        }
+    }
+
     fun saveConfig(context: Context, cfg: ReminderWidgetConfig) {
         val sorted = cfg.items.sortedBy { it.triggerAtMs }
         val arr = JSONArray()
@@ -102,6 +233,9 @@ object ReminderWidgetRenderer {
             obj.put("notifyText", item.notifyText)
             obj.put("triggerAtMs", item.triggerAtMs)
             obj.put("notified", item.notified)
+            obj.put("repeatMode", item.repeatMode)
+            obj.put("intervalHours", item.intervalHours.coerceIn(1, 12))
+            obj.put("quietNight", item.quietNight)
             arr.put(obj)
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
@@ -138,7 +272,10 @@ object ReminderWidgetRenderer {
                                 title = obj.optString("title", ""),
                                 notifyText = obj.optString("notifyText", ""),
                                 triggerAtMs = triggerAt,
-                                notified = obj.optBoolean("notified", false)
+                                notified = obj.optBoolean("notified", false),
+                                repeatMode = obj.optString("repeatMode", "none").ifBlank { "none" },
+                                intervalHours = obj.optInt("intervalHours", 2).coerceIn(1, 12),
+                                quietNight = obj.optBoolean("quietNight", true)
                             )
                         )
                     }
@@ -344,10 +481,8 @@ object ReminderWidgetRenderer {
             addRoundRect(cardRect, radius, radius, Path.Direction.CW)
         }
 
-        // 1. Мягкая парящая тень (без saveLayer/BlurMaskFilter — стабильно на всех прошивках One UI)
-        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
+        // 1. Мягкая парящая тень (без saveLayer/BlurMaskFilter — стабильно на One UI)
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         for (step in 3 downTo 1) {
             val spread = step * (inset * 0.28f)
             shadowPaint.color = Color.argb(14 * (4 - step), 0, 0, 0)
@@ -421,7 +556,8 @@ object ReminderWidgetRenderer {
             canvas.drawText("Напоминаний не найдено", cardRect.centerX(), baseline, emptyPaint)
         } else {
             val timeStr = formatEventTime(nextItem.triggerAtMs)
-            val remainingStr = formatTimeRemaining(nextItem.triggerAtMs, nowMs)
+            val rawRemaining = formatTimeRemaining(nextItem.triggerAtMs, nowMs)
+            val remainingStr = if (nextItem.repeatMode != "none") "↻ $rawRemaining" else rawRemaining
             val titleStr = nextItem.title.trim().ifEmpty { "Напоминание" }
 
             val timeSize = min(innerH * 0.42f, innerW * 0.115f).coerceIn(14f, 42f)
