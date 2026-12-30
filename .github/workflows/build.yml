@@ -119,6 +119,7 @@ jobs:
                       <intent-filter>
                           <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                           <action android:name="com.galaxymode.basicwidget.ACTION_TICK" />
+                          <action android:name="android.intent.action.DATE_CHANGED" />
                           <action android:name="android.intent.action.TIME_SET" />
                           <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                           <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -183,10 +184,270 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "UPDATED AndroidManifest.xml WITH REMINDER WIDGET"
+            echo "UPDATED AndroidManifest.xml"
           fi
 
-          if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ]; then
+          # === Превью-карточки для меню выбора виджетов One UI ===
+          cat << 'EOF' > clean_app/src/main/res/drawable/preview_oled_card_bg.xml
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <gradient
+                  android:angle="315"
+                  android:startColor="#E6151926"
+                  android:endColor="#E6090B10" />
+              <stroke
+                  android:width="1dp"
+                  android:color="#40FFFFFF" />
+              <corners android:radius="20dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/drawable/preview_glass_card_bg.xml
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <gradient
+                  android:angle="315"
+                  android:startColor="#3DFFFFFF"
+                  android:endColor="#1FFFFFFF" />
+              <stroke
+                  android:width="1.2dp"
+                  android:color="#78FFFFFF" />
+              <corners android:radius="20dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/drawable/preview_active_pill_bg.xml
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <solid android:color="#3834D399" />
+              <stroke
+                  android:width="1dp"
+                  android:color="#8834D399" />
+              <corners android:radius="10dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/drawable/preview_play_badge.xml
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="44dp"
+              android:height="44dp"
+              android:viewportWidth="44"
+              android:viewportHeight="44">
+              <path
+                  android:fillColor="#FFFFFFFF"
+                  android:pathData="M22,2 A20,20 0 1 0 22,42 A20,20 0 1 0 22,2 Z" />
+              <path
+                  android:fillColor="#FF090B10"
+                  android:pathData="M18,14.5 L30.5,22 L18,29.5 Z" />
+          </vector>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_clock_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="12dp">
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:letterSpacing="0.06"
+                      android:text="2145"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="38sp"
+                      android:textStyle="bold" />
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="2dp"
+                      android:text="Чт, 31 дек"
+                      android:textColor="#CCCBD5E1"
+                      android:textSize="12sp" />
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_media_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="12dp">
+                  <ImageView
+                      android:layout_width="42dp"
+                      android:layout_height="42dp"
+                      android:src="@drawable/preview_play_badge" />
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="10dp"
+                      android:text="Фото / Видео"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="14sp"
+                      android:textStyle="bold" />
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="2dp"
+                      android:text="30 FPS · ИИ без фона"
+                      android:textColor="#99CBD5E1"
+                      android:textSize="11sp" />
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_schedule_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:gravity="center_vertical"
+                  android:orientation="vertical"
+                  android:padding="12dp">
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:paddingLeft="8dp"
+                      android:paddingTop="4dp"
+                      android:paddingRight="8dp"
+                      android:paddingBottom="4dp">
+                      <TextView
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Тренировка"
+                          android:textColor="#73FFFFFF"
+                          android:textSize="12sp" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="09:00"
+                          android:textColor="#73CBD5E1"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:layout_marginBottom="4dp"
+                      android:background="@drawable/preview_active_pill_bg"
+                      android:orientation="horizontal"
+                      android:paddingLeft="8dp"
+                      android:paddingTop="5dp"
+                      android:paddingRight="8dp"
+                      android:paddingBottom="5dp">
+                      <TextView
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="●  Встреча"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="12:30"
+                          android:textColor="#FF34D399"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:paddingLeft="8dp"
+                      android:paddingTop="4dp"
+                      android:paddingRight="8dp"
+                      android:paddingBottom="4dp">
+                      <TextView
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Учёба"
+                          android:textColor="#E6FFFFFF"
+                          android:textSize="12sp" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="16:00"
+                          android:textColor="#CCDBD5E1"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_reminder_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal"
+                  android:paddingLeft="16dp"
+                  android:paddingTop="12dp"
+                  android:paddingRight="16dp"
+                  android:paddingBottom="12dp">
+                  <TextView
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:ellipsize="end"
+                      android:maxLines="2"
+                      android:text="Пей воду"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="16sp"
+                      android:textStyle="bold" />
+                  <LinearLayout
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginLeft="12dp"
+                      android:gravity="end"
+                      android:orientation="vertical">
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="14:00"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="19sp"
+                          android:textStyle="bold" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="↻ через 25 мин"
+                          android:textColor="#CCCBD5E1"
+                          android:textSize="11sp" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # === Конфиги всех 4 виджетов с previewLayout ===
+          if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/basic_widget_info.xml; then
             cat << 'EOF' > clean_app/src/main/res/xml/basic_widget_info.xml
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="180dp"
@@ -195,6 +456,7 @@ jobs:
               android:targetCellHeight="2"
               android:updatePeriodMillis="1800000"
               android:initialLayout="@layout/widget_layout"
+              android:previewLayout="@layout/preview_clock_layout"
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen" />
           EOF
@@ -214,7 +476,7 @@ jobs:
           EOF
           fi
 
-          if [ ! -f clean_app/src/main/res/xml/media_widget_info.xml ]; then
+          if [ ! -f clean_app/src/main/res/xml/media_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/media_widget_info.xml; then
             cat << 'EOF' > clean_app/src/main/res/xml/media_widget_info.xml
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="140dp"
@@ -223,6 +485,7 @@ jobs:
               android:targetCellHeight="3"
               android:updatePeriodMillis="0"
               android:initialLayout="@layout/media_widget_layout"
+              android:previewLayout="@layout/preview_media_layout"
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen" />
           EOF
@@ -242,7 +505,7 @@ jobs:
           EOF
           fi
 
-          if [ ! -f clean_app/src/main/res/xml/schedule_widget_info.xml ]; then
+          if [ ! -f clean_app/src/main/res/xml/schedule_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/schedule_widget_info.xml; then
             cat << 'EOF' > clean_app/src/main/res/xml/schedule_widget_info.xml
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="180dp"
@@ -251,6 +514,7 @@ jobs:
               android:targetCellHeight="3"
               android:updatePeriodMillis="1800000"
               android:initialLayout="@layout/schedule_widget_layout"
+              android:previewLayout="@layout/preview_schedule_layout"
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen" />
           EOF
@@ -270,7 +534,7 @@ jobs:
           EOF
           fi
 
-          if [ ! -f clean_app/src/main/res/xml/reminder_widget_info.xml ]; then
+          if [ ! -f clean_app/src/main/res/xml/reminder_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/reminder_widget_info.xml; then
             cat << 'EOF' > clean_app/src/main/res/xml/reminder_widget_info.xml
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
               android:minWidth="180dp"
@@ -279,6 +543,7 @@ jobs:
               android:targetCellHeight="2"
               android:updatePeriodMillis="1800000"
               android:initialLayout="@layout/reminder_widget_layout"
+              android:previewLayout="@layout/preview_reminder_layout"
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen" />
           EOF
