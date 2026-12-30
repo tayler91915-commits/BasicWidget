@@ -75,6 +75,11 @@ jobs:
           copy_file "." "schedule_widget_layout.xml*" "clean_app/src/main/res/layout/schedule_widget_layout.xml"
           copy_file "." "reminder_widget_info.xml*" "clean_app/src/main/res/xml/reminder_widget_info.xml"
           copy_file "." "reminder_widget_layout.xml*" "clean_app/src/main/res/layout/reminder_widget_layout.xml"
+          copy_file "." "checklist_widget_info.xml*" "clean_app/src/main/res/xml/checklist_widget_info.xml"
+          copy_file "." "checklist_widget_layout.xml*" "clean_app/src/main/res/layout/checklist_widget_layout.xml"
+          copy_file "." "countdown_widget_info.xml*" "clean_app/src/main/res/xml/countdown_widget_info.xml"
+          copy_file "." "countdown_widget_layout.xml*" "clean_app/src/main/res/layout/countdown_widget_layout.xml"
+
           copy_file "." "BgRemover.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/BgRemover.kt"
           copy_file "." "WidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WidgetRenderer.kt"
           copy_file "." "ClockWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ClockWidgetProvider.kt"
@@ -85,9 +90,13 @@ jobs:
           copy_file "." "ScheduleWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ScheduleWidgetProvider.kt"
           copy_file "." "ReminderWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ReminderWidgetRenderer.kt"
           copy_file "." "ReminderWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ReminderWidgetProvider.kt"
+          copy_file "." "ChecklistWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ChecklistWidgetRenderer.kt"
+          copy_file "." "ChecklistWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ChecklistWidgetProvider.kt"
+          copy_file "." "CountdownWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/CountdownWidgetRenderer.kt"
+          copy_file "." "CountdownWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/CountdownWidgetProvider.kt"
           copy_file "." "MainActivity.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
 
-          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "ReminderWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
+          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "CountdownWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
             cat << 'EOF' > clean_app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -173,6 +182,35 @@ jobs:
                       </intent-filter>
                       <meta-data android:name="android.appwidget.provider" android:resource="@xml/reminder_widget_info" />
                   </receiver>
+                  <receiver
+                      android:name=".ChecklistWidgetProvider"
+                      android:label="Basic Widget — Чек-лист"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_CHECKLIST_TOGGLE" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/checklist_widget_info" />
+                  </receiver>
+                  <receiver
+                      android:name=".CountdownWidgetProvider"
+                      android:label="Basic Widget — Отсчёт"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_COUNTDOWN_MIDNIGHT" />
+                          <action android:name="android.intent.action.DATE_CHANGED" />
+                          <action android:name="android.intent.action.TIME_SET" />
+                          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/countdown_widget_info" />
+                  </receiver>
                   <service
                       android:name=".MediaWidgetService"
                       android:exported="false"
@@ -184,7 +222,7 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "UPDATED AndroidManifest.xml"
+            echo "UPDATED AndroidManifest.xml WITH 6 WIDGETS"
           fi
 
           # === Превью-карточки для меню выбора виджетов One UI ===
@@ -446,7 +484,103 @@ jobs:
           </FrameLayout>
           EOF
 
-          # === Конфиги всех 4 виджетов с previewLayout ===
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_checklist_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:orientation="vertical"
+                  android:padding="14dp">
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:paddingBottom="6dp">
+                      <TextView
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Задачи"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="14sp"
+                          android:textStyle="bold" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="1/3"
+                          android:textColor="#FF34D399"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:paddingTop="3dp"
+                      android:paddingBottom="3dp"
+                      android:text="✓  Зарядка утром"
+                      android:textColor="#73FFFFFF"
+                      android:textSize="12sp" />
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:paddingTop="3dp"
+                      android:paddingBottom="3dp"
+                      android:text="○  Купить кофе"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="12sp" />
+                  <TextView
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:paddingTop="3dp"
+                      android:paddingBottom="3dp"
+                      android:text="○  Сделать проект"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="12sp" />
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_countdown_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="12dp">
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Отпуск"
+                      android:textColor="#E6FFFFFF"
+                      android:textSize="13sp"
+                      android:textStyle="bold" />
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="24"
+                      android:textColor="#FF38BDF8"
+                      android:textSize="38sp"
+                      android:textStyle="bold" />
+                  <TextView
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="дня осталось"
+                      android:textColor="#CCCBD5E1"
+                      android:textSize="11sp" />
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # === Конфиги всех 6 виджетов с previewLayout ===
           if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/basic_widget_info.xml; then
             cat << 'EOF' > clean_app/src/main/res/xml/basic_widget_info.xml
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -549,7 +683,37 @@ jobs:
           EOF
           fi
 
-          # Стеклянный фон для стартового и резервного отображения виджета напоминаний
+          if [ ! -f clean_app/src/main/res/xml/checklist_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/checklist_widget_info.xml; then
+            cat << 'EOF' > clean_app/src/main/res/xml/checklist_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="3"
+              android:updatePeriodMillis="0"
+              android:initialLayout="@layout/checklist_widget_layout"
+              android:previewLayout="@layout/preview_checklist_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
+          if [ ! -f clean_app/src/main/res/xml/countdown_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/countdown_widget_info.xml; then
+            cat << 'EOF' > clean_app/src/main/res/xml/countdown_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="110dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="2"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/countdown_widget_layout"
+              android:previewLayout="@layout/preview_countdown_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
+          # Стеклянный фон для стартового и резервного отображения виджетов
           cat << 'EOF' > clean_app/src/main/res/drawable/reminder_fallback_bg.xml
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
               android:shape="rectangle">
@@ -627,8 +791,141 @@ jobs:
                   android:visibility="gone" />
           </FrameLayout>
           EOF
-            echo "UPDATED reminder_widget_layout.xml WITH GLASS FALLBACK"
           fi
+
+          # Разметка Чек-листа (все интерактивные слоты — FrameLayout, 100% валидно для RemoteViews)
+          cat << 'EOF' > clean_app/src/main/res/layout/checklist_widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/checklist_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+
+              <LinearLayout
+                  android:id="@+id/checklist_widget_fallback"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:layout_margin="4dp"
+                  android:background="@drawable/reminder_fallback_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="14dp">
+
+                  <TextView
+                      android:id="@+id/checklist_fallback_title"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Задачи"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="16sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/checklist_fallback_sub"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="Нажмите, чтобы добавить"
+                      android:textColor="#CCDBD5E1"
+                      android:textSize="12sp" />
+              </LinearLayout>
+
+              <ImageView
+                  android:id="@+id/checklist_widget_image"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY"
+                  android:visibility="gone" />
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical"
+                  android:padding="4dp">
+
+                  <FrameLayout
+                      android:id="@+id/checklist_header_hit"
+                      android:layout_width="match_parent"
+                      android:layout_height="34dp"
+                      android:background="@android:color/transparent" />
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:orientation="vertical"
+                      android:paddingBottom="6dp">
+
+                      <FrameLayout android:id="@+id/checklist_slot_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_5" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_6" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_7" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_8" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_9" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_10" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/checklist_slot_11" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # Разметка Обратного отсчёта с резервным стеклянным слоем
+          cat << 'EOF' > clean_app/src/main/res/layout/countdown_widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/countdown_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+
+              <LinearLayout
+                  android:id="@+id/countdown_widget_fallback"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:layout_margin="4dp"
+                  android:background="@drawable/reminder_fallback_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="12dp">
+
+                  <TextView
+                      android:id="@+id/countdown_fallback_title"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:ellipsize="end"
+                      android:maxLines="1"
+                      android:text="Важный день"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="13sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/countdown_fallback_number"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="30"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="34sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/countdown_fallback_sub"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="дней осталось"
+                      android:textColor="#FFCBD5E1"
+                      android:textSize="11sp" />
+              </LinearLayout>
+
+              <ImageView
+                  android:id="@+id/countdown_widget_image"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY"
+                  android:visibility="gone" />
+          </FrameLayout>
+          EOF
 
           # === Генерация иконки приложения (своя картинка ic_launcher_image.* или встроенная OLED-иконка) ===
           ICON=$(find . \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f \( -iname "ic_launcher_image.png" -o -iname "ic_launcher_image.jpg" -o -iname "ic_launcher_image.jpeg" -o -iname "ic_launcher_image.webp" \) -print | head -n 1)
@@ -800,7 +1097,7 @@ jobs:
             fi
           }
 
-          # === Шрифты для часов (48) ===
+          # === Шрифты для часов и цифр отсчёта (48) ===
           download_font "glass.ttf"       "Anton"
           download_font "slim.ttf"        "Six+Caps"
           download_font "skyscraper.ttf"  "Big+Shoulders+Display:wght@800"
@@ -854,7 +1151,7 @@ jobs:
           download_font "blackops.ttf"    "Black+Ops+One"
           download_font "wallpoet.ttf"    "Wallpoet"
 
-          # === Кириллические шрифты для Расписания и Напоминаний (24 семейства) ===
+          # === Кириллические шрифты для Расписания, Напоминаний, Чек-листа и Отсчёта (24 семейства) ===
           download_font "sched_inter_light.ttf"        "Inter:wght@200"
           download_font "sched_inter_regular.ttf"      "Inter:wght@400"
           download_font "sched_inter_bold.ttf"         "Inter:wght@700"
