@@ -28,7 +28,11 @@ data class WidgetConfig(
     val useGradient: Boolean = true,
     val colorStart: Int = Color.WHITE,
     val colorEnd: Int = Color.parseColor("#B8C6DB"),
-    val subjectInFront: Boolean = true
+    val subjectInFront: Boolean = true,
+    val showDate: Boolean = false,
+    val datePosition: String = "bottom", // "top" | "bottom"
+    val dateFormat: String = "short",    // "short" | "full" | "numeric"
+    val dateScale: Float = 1.0f          // 0.65f .. 1.5f
 )
 
 object WidgetRenderer {
@@ -96,10 +100,70 @@ object WidgetRenderer {
     )
 
     private val typefaceCache = mutableMapOf<String, Typeface>()
+    private var dateTypefaceCache: Typeface? = null
 
     private fun Int.withAlpha(alphaFraction: Float): Int {
         val a = (alphaFraction.coerceIn(0f, 1f) * 255).toInt()
         return (this and 0x00FFFFFF) or (a shl 24)
+    }
+
+    private fun luminance(color: Int): Float {
+        return (0.299f * Color.red(color) + 0.587f * Color.green(color) + 0.114f * Color.blue(color)) / 255f
+    }
+
+    fun formatClockDate(format: String, now: Calendar = Calendar.getInstance()): String {
+        val dowShort = when (now.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> "Пн"
+            Calendar.TUESDAY -> "Вт"
+            Calendar.WEDNESDAY -> "Ср"
+            Calendar.THURSDAY -> "Чт"
+            Calendar.FRIDAY -> "Пт"
+            Calendar.SATURDAY -> "Сб"
+            Calendar.SUNDAY -> "Вс"
+            else -> "Пн"
+        }
+        val dowFull = when (now.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.MONDAY -> "Понедельник"
+            Calendar.TUESDAY -> "Вторник"
+            Calendar.WEDNESDAY -> "Среда"
+            Calendar.THURSDAY -> "Четверг"
+            Calendar.FRIDAY -> "Пятница"
+            Calendar.SATURDAY -> "Суббота"
+            Calendar.SUNDAY -> "Воскресенье"
+            else -> "Понедельник"
+        }
+        val monthsShort = arrayOf(
+            "янв", "фев", "мар", "апр", "мая", "июн",
+            "июл", "авг", "сен", "окт", "ноя", "дек"
+        )
+        val monthsFull = arrayOf(
+            "января", "февраля", "марта", "апреля", "мая", "июня",
+            "июля", "августа", "сентября", "октября", "ноября", "декабря"
+        )
+        val day = now.get(Calendar.DAY_OF_MONTH)
+        val monthIdx = now.get(Calendar.MONTH).coerceIn(0, 11)
+        val year = now.get(Calendar.YEAR)
+
+        return when (format) {
+            "full" -> "$dowFull, $day ${monthsFull[monthIdx]}"
+            "numeric" -> String.format(Locale.US, "%02d.%02d.%d", day, monthIdx + 1, year)
+            else -> "$dowShort, $day ${monthsShort[monthIdx]}"
+        }
+    }
+
+    private fun loadDateTypeface(context: Context): Typeface {
+        dateTypefaceCache?.let { return it }
+        val loaded = try {
+            Typeface.createFromAsset(context.assets, "fonts/sched_inter_regular.ttf")
+        } catch (_: Exception) {
+            try {
+                Typeface.createFromAsset(context.assets, "fonts/sched_montserrat_regular.ttf")
+            } catch (_: Exception) {
+                Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
+        }
+        dateTypefaceCache = loaded
+        return loaded
     }
 
     fun saveBitmap(context: Context, name: String, bitmap: Bitmap) {
@@ -133,6 +197,10 @@ object WidgetRenderer {
             .putInt("colorStart", cfg.colorStart)
             .putInt("colorEnd", cfg.colorEnd)
             .putBoolean("subjectInFront", cfg.subjectInFront)
+            .putBoolean("showDate", cfg.showDate)
+            .putString("datePosition", cfg.datePosition)
+            .putString("dateFormat", cfg.dateFormat)
+            .putFloat("dateScale", cfg.dateScale.coerceIn(0.65f, 1.5f))
             .apply()
     }
 
@@ -151,7 +219,11 @@ object WidgetRenderer {
             useGradient = p.getBoolean("gradient", true),
             colorStart = p.getInt("colorStart", Color.WHITE),
             colorEnd = p.getInt("colorEnd", Color.parseColor("#B8C6DB")),
-            subjectInFront = p.getBoolean("subjectInFront", true)
+            subjectInFront = p.getBoolean("subjectInFront", true),
+            showDate = p.getBoolean("showDate", false),
+            datePosition = p.getString("datePosition", "bottom") ?: "bottom",
+            dateFormat = p.getString("dateFormat", "short") ?: "short",
+            dateScale = p.getFloat("dateScale", 1.0f).coerceIn(0.65f, 1.5f)
         )
     }
 
@@ -237,14 +309,19 @@ object WidgetRenderer {
             combinedPath.computeBounds(bounds, true)
             if (bounds.width() <= 0f || bounds.height() <= 0f) return
 
-            val targetH = h * 0.46f
+            val targetH = if (cfg.showDate) h * 0.40f else h * 0.46f
             val maxBaseW = w * 0.82f
             val normScale = minOf(targetH / bounds.height(), maxBaseW / bounds.width())
+            val clockCenterY = when {
+                !cfg.showDate -> h / 2f
+                cfg.datePosition == "top" -> h * 0.57f
+                else -> h * 0.43f
+            }
 
             val matrix = Matrix().apply {
                 postTranslate(-bounds.centerX(), -bounds.centerY())
                 postScale(normScale * cfg.scaleX, normScale * cfg.scaleY)
-                postTranslate(w / 2f, h / 2f)
+                postTranslate(w / 2f, clockCenterY)
             }
             combinedPath.transform(matrix)
             combinedPath.computeBounds(bounds, true)
@@ -385,6 +462,41 @@ object WidgetRenderer {
                     }
                 }
                 canvas.drawPath(combinedPath, solidPaint)
+            }
+
+            if (cfg.showDate) {
+                val dateText = formatClockDate(cfg.dateFormat)
+                val dateSize = (h * 0.088f * cfg.dateScale).coerceIn(14f, h * 0.17f)
+                val dateColor = if (cfg.useGradient && cfg.datePosition == "bottom") cfg.colorEnd else cfg.colorStart
+                val datePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+                    typeface = loadDateTypeface(context)
+                    textSize = dateSize
+                    textAlign = Paint.Align.CENTER
+                    letterSpacing = 0.06f
+                    color = dateColor.withAlpha(0.92f)
+                    if (luminance(dateColor) > 0.4f) {
+                        setShadowLayer(
+                            (dateSize * 0.14f).coerceIn(2f, 5f),
+                            0f,
+                            (dateSize * 0.06f).coerceIn(1f, 3f),
+                            Color.argb(120, 0, 0, 0)
+                        )
+                    }
+                }
+                // Подгоняем размер, если длинная строка даты шире виджета
+                val measuredW = datePaint.measureText(dateText)
+                if (measuredW > w * 0.88f && measuredW > 0f) {
+                    datePaint.textSize = dateSize * ((w * 0.88f) / measuredW)
+                }
+
+                val fm = datePaint.fontMetrics
+                val gap = (h * 0.045f).coerceIn(8f, 24f)
+                val baseline = if (cfg.datePosition == "top") {
+                    (bounds.top - gap - fm.descent).coerceAtLeast(-fm.ascent + h * 0.05f)
+                } else {
+                    (bounds.bottom + gap - fm.ascent).coerceAtMost(h - fm.descent - h * 0.05f)
+                }
+                canvas.drawText(dateText, w / 2f, baseline, datePaint)
             }
         }
 
