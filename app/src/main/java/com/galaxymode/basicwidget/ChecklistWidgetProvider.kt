@@ -35,17 +35,35 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
         updateWidget(context, manager, id)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        for (id in appWidgetIds) {
+            try {
+                ChecklistWidgetRenderer.deleteConfig(context, id)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
             ACTION_TOGGLE_ITEM -> {
                 val itemId = intent.getLongExtra(EXTRA_ITEM_ID, -1L)
+                val widgetId = intent.getIntExtra(
+                    EXTRA_WIDGET_ID,
+                    ChecklistWidgetRenderer.DEFAULT_WIDGET_ID
+                )
                 if (itemId != -1L) {
                     try {
-                        ChecklistWidgetRenderer.toggleItemById(context, itemId)
+                        ChecklistWidgetRenderer.toggleItemById(context, itemId, widgetId)
                     } catch (_: Throwable) {
                     }
-                    updateAll(context)
+                    if (widgetId > 0) {
+                        updateWidgetById(context, widgetId)
+                    } else {
+                        updateAll(context)
+                    }
                 }
             }
             Intent.ACTION_BOOT_COMPLETED,
@@ -57,9 +75,10 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_TOGGLE_ITEM = "com.galaxymode.basicwidget.ACTION_CHECKLIST_TOGGLE"
         const val EXTRA_ITEM_ID = "extra_checklist_item_id"
+        const val EXTRA_WIDGET_ID = "extra_checklist_widget_id"
 
-        private const val REQUEST_CODE_OPEN_CHECKLIST = 4401
-        private const val REQUEST_CODE_TOGGLE_BASE = 4410
+        private const val REQUEST_CODE_OPEN_CHECKLIST_BASE = 44_000
+        private const val REQUEST_CODE_TOGGLE_BASE = 45_000
         private const val MAX_CHECKLIST_PIXELS = 95_000f
         private const val FALLBACK_CHECKLIST_PIXELS = 42_000f
 
@@ -89,31 +108,60 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        fun buildOpenAppPendingIntent(context: Context): PendingIntent {
+        fun buildOpenAppPendingIntent(
+            context: Context,
+            widgetId: Int = ChecklistWidgetRenderer.DEFAULT_WIDGET_ID
+        ): PendingIntent {
             val openIntent = Intent(context, MainActivity::class.java).apply {
+                data = Uri.parse("basicwidget://open/checklist/$widgetId")
                 putExtra("open_section", "checklist")
+                if (widgetId > 0) {
+                    putExtra("widget_id", widgetId)
+                }
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }
+            val reqCode = REQUEST_CODE_OPEN_CHECKLIST_BASE + (widgetId.coerceAtLeast(0) and 0x3FF)
             return PendingIntent.getActivity(
                 context,
-                REQUEST_CODE_OPEN_CHECKLIST,
+                reqCode,
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
 
-        private fun buildTogglePendingIntent(context: Context, slotIndex: Int, itemId: Long): PendingIntent {
+        private fun buildTogglePendingIntent(
+            context: Context,
+            widgetId: Int,
+            slotIndex: Int,
+            itemId: Long
+        ): PendingIntent {
             val intent = Intent(context, ChecklistWidgetProvider::class.java).apply {
                 action = ACTION_TOGGLE_ITEM
-                data = Uri.parse("basicwidget://checklist/$slotIndex/$itemId")
+                data = Uri.parse("basicwidget://checklist/$widgetId/$slotIndex/$itemId")
+                putExtra(EXTRA_WIDGET_ID, widgetId)
                 putExtra(EXTRA_ITEM_ID, itemId)
             }
+            val reqCode = REQUEST_CODE_TOGGLE_BASE +
+                ((widgetId.coerceAtLeast(0) and 0xFF) * 16) +
+                (slotIndex and 0x0F)
             return PendingIntent.getBroadcast(
                 context,
-                REQUEST_CODE_TOGGLE_BASE + slotIndex,
+                reqCode,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+        }
+
+        fun updateWidgetById(context: Context, widgetId: Int) {
+            if (widgetId <= 0) {
+                updateAll(context)
+                return
+            }
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                updateWidget(context, manager, widgetId)
+            } catch (_: Throwable) {
+            }
         }
 
         fun updateAll(context: Context) {
@@ -136,9 +184,10 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
         private fun bindTouchSlots(
             context: Context,
             views: RemoteViews,
+            widgetId: Int,
             displayed: List<ChecklistItem>
         ) {
-            val openPending = buildOpenAppPendingIntent(context)
+            val openPending = buildOpenAppPendingIntent(context, widgetId)
             views.setOnClickPendingIntent(R.id.checklist_header_hit, openPending)
 
             if (displayed.isEmpty()) {
@@ -156,7 +205,7 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
                         views.setViewVisibility(SLOT_IDS[i], View.VISIBLE)
                         views.setOnClickPendingIntent(
                             SLOT_IDS[i],
-                            buildTogglePendingIntent(context, i, displayed[i].id)
+                            buildTogglePendingIntent(context, widgetId, i, displayed[i].id)
                         )
                     } else {
                         views.setViewVisibility(SLOT_IDS[i], View.GONE)
@@ -188,7 +237,7 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.checklist_widget_fallback, View.GONE)
                 views.setViewVisibility(R.id.checklist_widget_image, View.VISIBLE)
                 views.setImageViewBitmap(R.id.checklist_widget_image, bitmap)
-                bindTouchSlots(context, views, ChecklistWidgetRenderer.getDisplayedItems(cfg))
+                bindTouchSlots(context, views, id, ChecklistWidgetRenderer.getDisplayedItems(cfg))
                 manager.updateAppWidget(id, views)
                 true
             } catch (_: Throwable) {
@@ -214,7 +263,7 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
                     if (valid.isEmpty()) "Нажмите, чтобы добавить" else "Выполнено: $done из ${valid.size}"
                 )
                 views.setTextColor(R.id.checklist_fallback_title, cfg.textColor)
-                val openPending = buildOpenAppPendingIntent(context)
+                val openPending = buildOpenAppPendingIntent(context, id)
                 views.setOnClickPendingIntent(R.id.checklist_widget_root, openPending)
                 views.setOnClickPendingIntent(R.id.checklist_header_hit, openPending)
                 for (slotId in SLOT_IDS) {
@@ -257,7 +306,7 @@ class ChecklistWidgetProvider : AppWidgetProvider() {
 
             val baseW = (widthDp * density).roundToInt().coerceAtLeast(220)
             val baseH = (heightDp * density).roundToInt().coerceAtLeast(150)
-            val cfg = ChecklistWidgetRenderer.loadConfig(context)
+            val cfg = ChecklistWidgetRenderer.loadConfig(context, id)
 
             val (w1, h1) = scaleToBudget(baseW, baseH, MAX_CHECKLIST_PIXELS)
             if (pushRenderedBitmap(context, manager, id, w1, h1, widthDp, heightDp, cfg)) return
