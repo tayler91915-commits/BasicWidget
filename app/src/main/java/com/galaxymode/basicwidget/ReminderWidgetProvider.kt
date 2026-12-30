@@ -15,6 +15,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
@@ -28,9 +29,9 @@ class ReminderWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        processDueReminders(context)
+        try { processDueReminders(context) } catch (_: Throwable) {}
         for (id in ids) updateWidget(context, manager, id)
-        scheduleAlarms(context)
+        try { scheduleAlarms(context) } catch (_: Throwable) {}
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -46,8 +47,7 @@ class ReminderWidgetProvider : AppWidgetProvider() {
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         cancelTickAlarm(context)
-        // Будильник самого пуш-уведомления оставляем активным, если в приложении есть напоминания
-        scheduleTriggerAlarm(context)
+        try { scheduleTriggerAlarm(context) } catch (_: Throwable) {}
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -72,16 +72,20 @@ class ReminderWidgetProvider : AppWidgetProvider() {
         private const val REQUEST_CODE_OPEN_REMINDERS = 4301
         private const val REQUEST_CODE_TRIGGER_ALARM = 4302
         private const val REQUEST_CODE_TICK_ALARM = 4303
-        private const val MAX_REMINDER_PIXELS = 110_000f      // ~440 КБ — безопасно для Binder и One UI
-        private const val FALLBACK_REMINDER_PIXELS = 45_000f  // ~180 КБ — резервный рендер
+        private const val MAX_REMINDER_PIXELS = 85_000f       // ~340 КБ — безопасно для Binder и One UI
+        private const val FALLBACK_REMINDER_PIXELS = 38_000f  // ~150 КБ — лёгкий битмап
         private const val TRIGGER_GRACE_MS = 1_500L
-        private const val MAX_STALE_NOTIFY_MS = 6L * 60L * 60L * 1000L // 6 часов
+        private const val MAX_STALE_NOTIFY_MS = 6L * 60L * 60L * 1000L
 
         fun hasActiveWidgets(context: Context): Boolean {
-            val manager = AppWidgetManager.getInstance(context)
-            return manager.getAppWidgetIds(
-                ComponentName(context, ReminderWidgetProvider::class.java)
-            ).isNotEmpty()
+            return try {
+                val manager = AppWidgetManager.getInstance(context)
+                manager.getAppWidgetIds(
+                    ComponentName(context, ReminderWidgetProvider::class.java)
+                ).isNotEmpty()
+            } catch (_: Throwable) {
+                false
+            }
         }
 
         fun buildOpenAppPendingIntent(context: Context): PendingIntent {
@@ -98,11 +102,14 @@ class ReminderWidgetProvider : AppWidgetProvider() {
         }
 
         fun updateAll(context: Context) {
-            processDueReminders(context)
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, ReminderWidgetProvider::class.java))
-            for (id in ids) updateWidget(context, manager, id)
-            scheduleAlarms(context)
+            try { processDueReminders(context) } catch (_: Throwable) {}
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, ReminderWidgetProvider::class.java))
+                for (id in ids) updateWidget(context, manager, id)
+            } catch (_: Throwable) {
+            }
+            try { scheduleAlarms(context) } catch (_: Throwable) {}
         }
 
         fun processDueReminders(context: Context) {
@@ -252,7 +259,6 @@ class ReminderWidgetProvider : AppWidgetProvider() {
 
             val nextMinuteBoundary = ((nowMs / 60_000L) + 1L) * 60_000L + 200L
             if (nextMinuteBoundary >= next.triggerAtMs) {
-                // Событие сработает раньше следующей минуты — его обновит ACTION_REMINDER_TRIGGER
                 cancelTickAlarm(context)
                 return
             }
@@ -274,7 +280,7 @@ class ReminderWidgetProvider : AppWidgetProvider() {
             if (pixels <= maxPixels) return w to h
             val ratio = sqrt(maxPixels / pixels)
             return (w * ratio).roundToInt().coerceAtLeast(160) to
-                (h * ratio).roundToInt().coerceAtLeast(90)
+                (h * ratio).roundToInt().coerceAtLeast(88)
         }
 
         private fun pushRenderedBitmap(
@@ -298,12 +304,55 @@ class ReminderWidgetProvider : AppWidgetProvider() {
                     nowMs = System.currentTimeMillis()
                 )
                 val views = RemoteViews(context.packageName, R.layout.reminder_widget_layout)
+                views.setViewVisibility(R.id.reminder_widget_fallback, View.GONE)
+                views.setViewVisibility(R.id.reminder_widget_image, View.VISIBLE)
                 views.setImageViewBitmap(R.id.reminder_widget_image, bitmap)
-                views.setOnClickPendingIntent(R.id.reminder_widget_image, buildOpenAppPendingIntent(context))
+                views.setOnClickPendingIntent(R.id.reminder_widget_root, buildOpenAppPendingIntent(context))
                 manager.updateAppWidget(id, views)
                 true
             } catch (_: Throwable) {
                 false
+            }
+        }
+
+        private fun pushNativeFallback(
+            context: Context,
+            manager: AppWidgetManager,
+            id: Int,
+            cfg: ReminderWidgetConfig
+        ) {
+            try {
+                val nowMs = System.currentTimeMillis()
+                val next = ReminderWidgetRenderer.getNextUpcomingReminder(cfg, nowMs)
+                val views = RemoteViews(context.packageName, R.layout.reminder_widget_layout)
+                views.setViewVisibility(R.id.reminder_widget_image, View.GONE)
+                views.setViewVisibility(R.id.reminder_widget_fallback, View.VISIBLE)
+
+                if (next == null) {
+                    views.setTextViewText(R.id.reminder_fallback_title, "Напоминаний не найдено")
+                    views.setViewVisibility(R.id.reminder_fallback_right, View.GONE)
+                } else {
+                    views.setTextViewText(
+                        R.id.reminder_fallback_title,
+                        next.title.trim().ifEmpty { "Напоминание" }
+                    )
+                    views.setTextViewText(
+                        R.id.reminder_fallback_time,
+                        ReminderWidgetRenderer.formatEventTime(next.triggerAtMs)
+                    )
+                    views.setTextViewText(
+                        R.id.reminder_fallback_remaining,
+                        ReminderWidgetRenderer.formatTimeRemaining(next.triggerAtMs, nowMs)
+                    )
+                    views.setViewVisibility(R.id.reminder_fallback_right, View.VISIBLE)
+                }
+
+                views.setTextColor(R.id.reminder_fallback_title, cfg.textColor)
+                views.setTextColor(R.id.reminder_fallback_time, cfg.timeColor)
+                views.setTextColor(R.id.reminder_fallback_remaining, cfg.countdownColor)
+                views.setOnClickPendingIntent(R.id.reminder_widget_root, buildOpenAppPendingIntent(context))
+                manager.updateAppWidget(id, views)
+            } catch (_: Throwable) {
             }
         }
 
@@ -338,15 +387,16 @@ class ReminderWidgetProvider : AppWidgetProvider() {
             }.coerceAtLeast(68)
 
             val baseW = (widthDp * density).roundToInt().coerceAtLeast(220)
-            val baseH = (heightDp * density).roundToInt().coerceAtLeast(110)
+            val baseH = (heightDp * density).roundToInt().coerceAtLeast(100)
             val cfg = ReminderWidgetRenderer.loadConfig(context)
 
             val (w1, h1) = scaleToBudget(baseW, baseH, MAX_REMINDER_PIXELS)
-            val ok = pushRenderedBitmap(context, manager, id, w1, h1, widthDp, density, cfg)
-            if (!ok) {
-                val (w2, h2) = scaleToBudget(baseW, baseH, FALLBACK_REMINDER_PIXELS)
-                pushRenderedBitmap(context, manager, id, w2, h2, widthDp, density, cfg)
-            }
+            if (pushRenderedBitmap(context, manager, id, w1, h1, widthDp, density, cfg)) return
+
+            val (w2, h2) = scaleToBudget(baseW, baseH, FALLBACK_REMINDER_PIXELS)
+            if (pushRenderedBitmap(context, manager, id, w2, h2, widthDp, density, cfg)) return
+
+            pushNativeFallback(context, manager, id, cfg)
         }
     }
 }
