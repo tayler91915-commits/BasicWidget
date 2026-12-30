@@ -95,7 +95,9 @@ private val BACKUP_PREF_NAMES = listOf(
     "basic_schedule_widget",
     "basic_reminder_widget",
     "basic_checklist_widget",
-    "basic_countdown_widget"
+    "basic_countdown_widget",
+    "basic_calendar_widget",
+    "basic_battery_widget"
 )
 
 class MainActivity : ComponentActivity() {
@@ -115,6 +117,8 @@ class MainActivity : ComponentActivity() {
             "reminder" -> 3
             "checklist" -> 4
             "countdown" -> 5
+            "calendar" -> 6
+            "battery" -> 7
             else -> 0
         }
 
@@ -186,12 +190,14 @@ private fun updateAllWidgetsSafe(context: Context) {
     try { ReminderWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { ChecklistWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { CountdownWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { CalendarWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { BatteryWidgetProvider.updateAll(context) } catch (_: Throwable) {}
 }
 
 private fun exportBackupJson(context: Context): String {
     val root = JSONObject()
     root.put("app", "BasicWidget")
-    root.put("version", 3)
+    root.put("version", 4)
     root.put("exportedAt", System.currentTimeMillis())
     val prefsObj = JSONObject()
     for (prefName in BACKUP_PREF_NAMES) {
@@ -334,10 +340,35 @@ private fun applyUnifiedGlassStyle(
     )
     CountdownWidgetRenderer.saveConfig(context, cnt)
 
+    val cal = CalendarWidgetRenderer.loadConfig(context).copy(
+        rectColor = rectColor,
+        glassAlpha = glassAlpha,
+        cornerRadiusDp = cornerRadiusDp,
+        textColor = textColor,
+        fontId = textFontId,
+        fontWeight = textWeight,
+        fontItalic = textItalic
+    )
+    CalendarWidgetRenderer.saveConfig(context, cal)
+
+    val bat = BatteryWidgetRenderer.loadConfig(context).copy(
+        rectColor = rectColor,
+        glassAlpha = glassAlpha,
+        cornerRadiusDp = cornerRadiusDp,
+        textColor = textColor,
+        subColor = timeColor,
+        fontId = textFontId,
+        fontWeight = textWeight,
+        fontItalic = textItalic
+    )
+    BatteryWidgetRenderer.saveConfig(context, bat)
+
     try { ScheduleWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { ReminderWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { ChecklistWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { CountdownWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { CalendarWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { BatteryWidgetProvider.updateAll(context) } catch (_: Throwable) {}
 }
 
 @Composable
@@ -497,7 +528,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
             }
         }
 
-        // Прокручиваемый переключатель всех 6 независимых разделов
+        // Прокручиваемый переключатель всех 8 независимых разделов
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -514,7 +545,9 @@ fun BasicWidgetApp(initialSection: Int = 0) {
                 2 to "Расписание",
                 3 to "Напоминания",
                 4 to "Чек-лист",
-                5 to "Отсчёт"
+                5 to "Отсчёт",
+                6 to "Календарь",
+                7 to "Заряд"
             ).forEach { (sectionId, label) ->
                 val selected = activeSection == sectionId
                 val bgColor by animateColorAsState(
@@ -571,7 +604,17 @@ fun BasicWidgetApp(initialSection: Int = 0) {
                 reloadVersion = reloadVersion,
                 onGlobalReload = { reloadVersion++ }
             )
-            else -> CountdownWidgetSection(
+            5 -> CountdownWidgetSection(
+                modifier = Modifier.weight(1f),
+                reloadVersion = reloadVersion,
+                onGlobalReload = { reloadVersion++ }
+            )
+            6 -> CalendarWidgetSection(
+                modifier = Modifier.weight(1f),
+                reloadVersion = reloadVersion,
+                onGlobalReload = { reloadVersion++ }
+            )
+            else -> BatteryWidgetSection(
                 modifier = Modifier.weight(1f),
                 reloadVersion = reloadVersion,
                 onGlobalReload = { reloadVersion++ }
@@ -595,7 +638,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Сохраняет все 6 виджетов: часы, стиль стекла, шрифты, расписание на 7 дней, напоминания, чек-лист и обратный отсчёт.",
+                        text = "Сохраняет все 8 виджетов: часы, стиль стекла, шрифты, расписание на 7 дней, напоминания, чек-лист, отсчёт, календарь и заряд.",
                         color = TextSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
@@ -675,7 +718,7 @@ fun BasicWidgetApp(initialSection: Int = 0) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Для точного хода часов, смены расписания и отсчёта в 00:00, пуш-уведомлений напоминаний и видеовиджета (30 FPS) нужны разрешения:",
+                        text = "Для точного хода часов, смены расписания, календаря и отсчёта в 00:00, пуш-уведомлений и видеовиджета (30 FPS) нужны разрешения:",
                         color = TextSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
@@ -1934,6 +1977,7 @@ private fun ReminderWidgetSection(
         reminderConfig = updated
         ReminderWidgetRenderer.saveConfig(context, updated)
         ReminderWidgetProvider.updateAll(context)
+        try { CalendarWidgetProvider.updateAll(context) } catch (_: Throwable) {}
         nowMs = System.currentTimeMillis()
     }
 
@@ -2226,14 +2270,7 @@ private fun ChecklistWidgetSection(
                             glassAlpha = config.glassAlpha,
                             cornerRadiusDp = config.cornerRadiusDp,
                             textColor = config.textColor,
-                            timeColor = Color(config.textColor).copy(alpha = 0.8f).let {
-                                AndroidColor.argb(
-                                    (it.alpha * 255).roundToInt(),
-                                    (it.red * 255).roundToInt(),
-                                    (it.green * 255).roundToInt(),
-                                    (it.blue * 255).roundToInt()
-                                )
-                            },
+                            timeColor = AndroidColor.parseColor("#CBD5E1"),
                             textFontId = config.fontId,
                             timeFontId = config.fontId,
                             textWeight = config.fontWeight,
@@ -2280,6 +2317,1017 @@ private fun ChecklistWidgetSection(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.2).sp
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarWidgetSection(
+    modifier: Modifier = Modifier,
+    reloadVersion: Int,
+    onGlobalReload: () -> Unit
+) {
+    val context = LocalContext.current
+
+    var config by remember { mutableStateOf(CalendarWidgetRenderer.loadConfig(context)) }
+    var activeTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(reloadVersion) {
+        if (reloadVersion > 0) {
+            config = CalendarWidgetRenderer.loadConfig(context)
+        }
+    }
+
+    val targetCal = remember(config.monthOffset) {
+        CalendarWidgetRenderer.getTargetMonthCalendar(config.monthOffset)
+    }
+    val monthTitle = remember(targetCal) {
+        CalendarWidgetRenderer.formatMonthTitle(targetCal)
+    }
+
+    val previewBitmap = remember(config, reloadVersion) {
+        CalendarWidgetRenderer.render(
+            context = context,
+            width = 900,
+            height = 680,
+            widthDp = 280f,
+            heightDp = 212f,
+            cfg = config
+        )
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(206.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
+
+            Image(
+                bitmap = previewBitmap.asImageBitmap(),
+                contentDescription = "Предпросмотр виджета календаря",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                contentScale = ContentScale.Fit
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // Быстрая навигация по месяцам прямо под превью
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceCard)
+                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                    .clickable {
+                        config = config.copy(monthOffset = (config.monthOffset - 1).coerceIn(-120, 120))
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("‹", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceCard)
+                    .border(
+                        1.dp,
+                        if (config.monthOffset != 0) Color(config.accentColor).copy(alpha = 0.45f) else Hairline,
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable {
+                        if (config.monthOffset != 0) {
+                            config = config.copy(monthOffset = 0)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (config.monthOffset == 0) monthTitle else "$monthTitle · Сегодня",
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceCard)
+                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                    .clickable {
+                        config = config.copy(monthOffset = (config.monthOffset + 1).coerceIn(-120, 120))
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("›", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(SurfaceCard)
+                .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("Опции", "Шрифт", "Стиль").forEachIndexed { index, title ->
+                val selected = activeTab == index
+                val bgColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else Color.Transparent,
+                    label = "calTabBg"
+                )
+                val txtColor by animateColorAsState(
+                    targetValue = if (selected) Color.Black else TextSecondary,
+                    label = "calTabTxt"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bgColor)
+                        .clickable { activeTab = index }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = title,
+                        color = txtColor,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (activeTab) {
+                0 -> CalendarOptionsTab(config) { config = it }
+                1 -> SingleCyrillicFontTab(
+                    fontId = config.fontId,
+                    weight = config.fontWeight,
+                    italic = config.fontItalic,
+                    sampleText = "31 дек",
+                    onSelectFont = { config = config.copy(fontId = it) },
+                    onSelectWeight = { config = config.copy(fontWeight = it) },
+                    onToggleItalic = { config = config.copy(fontItalic = it) }
+                )
+                2 -> CalendarStyleTab(
+                    config = config,
+                    onUpdate = { config = it },
+                    onSyncGlassStyle = {
+                        CalendarWidgetRenderer.saveConfig(context, config)
+                        applyUnifiedGlassStyle(
+                            context = context,
+                            rectColor = config.rectColor,
+                            glassAlpha = config.glassAlpha,
+                            cornerRadiusDp = config.cornerRadiusDp,
+                            textColor = config.textColor,
+                            timeColor = AndroidColor.parseColor("#CBD5E1"),
+                            textFontId = config.fontId,
+                            timeFontId = config.fontId,
+                            textWeight = config.fontWeight,
+                            timeWeight = "bold",
+                            textItalic = config.fontItalic,
+                            timeItalic = config.fontItalic
+                        )
+                        onGlobalReload()
+                        Toast.makeText(context, "Единый стиль применён ко всем стеклянным виджетам", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 14.dp)
+        ) {
+            Button(
+                onClick = {
+                    CalendarWidgetRenderer.saveConfig(context, config)
+                    CalendarWidgetProvider.updateAll(context)
+                    val msg = if (CalendarWidgetProvider.hasActiveWidgets(context)) {
+                        "Виджет календаря обновлён"
+                    } else {
+                        "Сохранено! Добавь виджет «Basic Widget — Календарь» на рабочий стол"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color.Black
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+            ) {
+                Text(
+                    text = "Применить к виджету",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarOptionsTab(
+    config: CalendarWidgetConfig,
+    onUpdate: (CalendarWidgetConfig) -> Unit
+) {
+    MinimalSection {
+        MinimalSwitchRow(
+            title = "Точки на датах с напоминаниями",
+            checked = config.showReminderDots,
+            onCheckedChange = { onUpdate(config.copy(showReminderDots = it)) }
+        )
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+        MinimalSwitchRow(
+            title = "Дни соседних месяцев",
+            checked = config.showOtherMonthDays,
+            onCheckedChange = { onUpdate(config.copy(showOtherMonthDays = it)) }
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(SurfaceCard.copy(alpha = 0.6f))
+            .border(1.dp, Hairline, RoundedCornerShape(18.dp))
+            .padding(14.dp)
+    ) {
+        Text(
+            text = "На рабочем столе стрелки ‹ и › листают месяцы, а нажатие по названию месяца мгновенно возвращает к сегодняшней дате.",
+            color = TextMuted,
+            fontSize = 12.sp,
+            lineHeight = 17.sp
+        )
+    }
+}
+
+@Composable
+private fun CalendarStyleTab(
+    config: CalendarWidgetConfig,
+    onUpdate: (CalendarWidgetConfig) -> Unit,
+    onSyncGlassStyle: () -> Unit
+) {
+    val glassPalette = listOf(
+        AndroidColor.WHITE,
+        AndroidColor.parseColor("#CBD5E1"),
+        AndroidColor.parseColor("#0B0B0F"),
+        AndroidColor.parseColor("#1E293B"),
+        AndroidColor.parseColor("#38BDF8"),
+        AndroidColor.parseColor("#2563EB"),
+        AndroidColor.parseColor("#8B5CF6"),
+        AndroidColor.parseColor("#EC4899"),
+        AndroidColor.parseColor("#10B981"),
+        AndroidColor.parseColor("#14B8A6"),
+        AndroidColor.parseColor("#F59E0B"),
+        AndroidColor.parseColor("#EF4444")
+    )
+
+    val textPalette = listOf(
+        AndroidColor.WHITE,
+        AndroidColor.parseColor("#CBD5E1"),
+        AndroidColor.parseColor("#FDE68A"),
+        AndroidColor.parseColor("#67E8F9"),
+        AndroidColor.parseColor("#38BDF8"),
+        AndroidColor.parseColor("#A78BFA"),
+        AndroidColor.parseColor("#FB7185"),
+        AndroidColor.parseColor("#34D399"),
+        AndroidColor.parseColor("#1E293B"),
+        AndroidColor.parseColor("#0B0B0F")
+    )
+
+    MinimalSection {
+        ColorSwatchRow(
+            label = "Цвет окна (стекла)",
+            palette = glassPalette,
+            selectedColor = config.rectColor,
+            onSelect = { onUpdate(config.copy(rectColor = it)) }
+        )
+
+        MinimalSlider(
+            label = "Плотность стекла",
+            valueText = "${(config.glassAlpha * 100).roundToInt()}%",
+            value = config.glassAlpha,
+            range = 0.06f..0.80f,
+            onValueChange = { onUpdate(config.copy(glassAlpha = it)) }
+        )
+
+        MinimalSlider(
+            label = "Скругление углов",
+            valueText = "${config.cornerRadiusDp.roundToInt()} dp",
+            value = config.cornerRadiusDp,
+            range = 4f..36f,
+            onValueChange = { onUpdate(config.copy(cornerRadiusDp = it)) }
+        )
+    }
+
+    MinimalSection {
+        ColorSwatchRow(
+            label = "Цвет чисел и заголовка",
+            palette = textPalette,
+            selectedColor = config.textColor,
+            onSelect = { onUpdate(config.copy(textColor = it)) }
+        )
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        ColorSwatchRow(
+            label = "Цвет выходных (Сб, Вс)",
+            palette = listOf(
+                AndroidColor.parseColor("#FF4554"),
+                AndroidColor.parseColor("#FB7185"),
+                AndroidColor.parseColor("#F59E0B"),
+                AndroidColor.parseColor("#A78BFA"),
+                AndroidColor.parseColor("#38BDF8"),
+                AndroidColor.WHITE
+            ),
+            selectedColor = config.weekendColor,
+            onSelect = { onUpdate(config.copy(weekendColor = it)) }
+        )
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        ColorSwatchRow(
+            label = "Цвет акцента (сегодня и точки)",
+            palette = listOf(
+                AndroidColor.parseColor("#38BDF8"),
+                AndroidColor.parseColor("#34D399"),
+                AndroidColor.parseColor("#A78BFA"),
+                AndroidColor.parseColor("#FB7185"),
+                AndroidColor.parseColor("#FBBF24"),
+                AndroidColor.WHITE
+            ),
+            selectedColor = config.accentColor,
+            onSelect = { onUpdate(config.copy(accentColor = it)) }
+        )
+    }
+
+    MinimalSection {
+        Text("Единый стиль стекла", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = "Скопировать цвет стекла, плотность, углы, цвет текста и шрифт сразу на все стеклянные виджеты.",
+            color = TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                .clickable(onClick = onSyncGlassStyle)
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Применить стиль ко всем стеклянным",
+                color = TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun BatteryWidgetSection(
+    modifier: Modifier = Modifier,
+    reloadVersion: Int,
+    onGlobalReload: () -> Unit
+) {
+    val context = LocalContext.current
+
+    var config by remember { mutableStateOf(BatteryWidgetRenderer.loadConfig(context)) }
+    var activeTab by remember { mutableIntStateOf(0) }
+    var refreshTrigger by remember { mutableIntStateOf(0) }
+    var btGranted by remember { mutableStateOf(BatteryWidgetRenderer.hasBluetoothPermission(context)) }
+
+    val btPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        btGranted = granted || BatteryWidgetRenderer.hasBluetoothPermission(context)
+        refreshTrigger++
+        if (btGranted) {
+            BatteryWidgetProvider.updateAll(context)
+            Toast.makeText(context, "Доступ к Bluetooth-устройствам включён", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(reloadVersion) {
+        if (reloadVersion > 0) {
+            config = BatteryWidgetRenderer.loadConfig(context)
+            refreshTrigger++
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000L)
+            refreshTrigger++
+        }
+    }
+
+    val detectedDevices = remember(config.showBluetooth, config.phoneName, btGranted, refreshTrigger) {
+        BatteryWidgetRenderer.collectDevices(context, config)
+    }
+
+    val previewBitmap = remember(config, detectedDevices) {
+        BatteryWidgetRenderer.render(
+            context = context,
+            width = 900,
+            height = 420,
+            cfg = config,
+            radiusScale = 1f,
+            devicesOverride = detectedDevices
+        )
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(184.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (config.showGlassBg) {
+                GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
+            } else {
+                TransparencyGrid(modifier = Modifier.fillMaxSize())
+            }
+
+            Image(
+                bitmap = previewBitmap.asImageBitmap(),
+                contentDescription = "Предпросмотр виджета заряда",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                contentScale = ContentScale.Fit
+            )
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && config.showBluetooth && !btGranted) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(StatusAmber.copy(alpha = 0.12f))
+                    .border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .clickable { btPermLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Разрешите доступ к Bluetooth для наушников и часов",
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Включить",
+                    color = StatusAmber,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(SurfaceCard)
+                .border(1.dp, Hairline, RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("Устройства", "Шрифт", "Стиль").forEachIndexed { index, title ->
+                val selected = activeTab == index
+                val bgColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else Color.Transparent,
+                    label = "batTabBg"
+                )
+                val txtColor by animateColorAsState(
+                    targetValue = if (selected) Color.Black else TextSecondary,
+                    label = "batTabTxt"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bgColor)
+                        .clickable { activeTab = index }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = title,
+                        color = txtColor,
+                        fontSize = 12.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (activeTab) {
+                0 -> BatteryDevicesTab(
+                    config = config,
+                    devices = detectedDevices,
+                    onUpdate = { config = it },
+                    onRefresh = { refreshTrigger++ }
+                )
+                1 -> SingleCyrillicFontTab(
+                    fontId = config.fontId,
+                    weight = config.fontWeight,
+                    italic = config.fontItalic,
+                    sampleText = "85%",
+                    onSelectFont = { config = config.copy(fontId = it) },
+                    onSelectWeight = { config = config.copy(fontWeight = it) },
+                    onToggleItalic = { config = config.copy(fontItalic = it) }
+                )
+                2 -> BatteryStyleTab(
+                    config = config,
+                    onUpdate = { config = it },
+                    onSyncGlassStyle = {
+                        BatteryWidgetRenderer.saveConfig(context, config)
+                        applyUnifiedGlassStyle(
+                            context = context,
+                            rectColor = config.rectColor,
+                            glassAlpha = config.glassAlpha,
+                            cornerRadiusDp = config.cornerRadiusDp,
+                            textColor = config.textColor,
+                            timeColor = config.subColor,
+                            textFontId = config.fontId,
+                            timeFontId = config.fontId,
+                            textWeight = config.fontWeight,
+                            timeWeight = "bold",
+                            textItalic = config.fontItalic,
+                            timeItalic = config.fontItalic
+                        )
+                        onGlobalReload()
+                        Toast.makeText(context, "Единый стиль применён ко всем стеклянным виджетам", Toast.LENGTH_SHORT).show()
+                    }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp, bottom = 14.dp)
+        ) {
+            Button(
+                onClick = {
+                    BatteryWidgetRenderer.saveConfig(context, config)
+                    BatteryWidgetProvider.updateAll(context)
+                    val msg = if (BatteryWidgetProvider.hasActiveWidgets(context)) {
+                        "Виджет заряда обновлён"
+                    } else {
+                        "Сохранено! Добавь виджет «Basic Widget — Заряд» на рабочий стол"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color.Black
+                ),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+            ) {
+                Text(
+                    text = "Применить к виджету",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.2).sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatteryDevicesTab(
+    config: BatteryWidgetConfig,
+    devices: List<BatteryDeviceInfo>,
+    onUpdate: (BatteryWidgetConfig) -> Unit,
+    onRefresh: () -> Unit
+) {
+    MinimalSection {
+        Text("Вид индикаторов", color = TextSecondary, fontSize = 12.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf("rings" to "Кольца", "bars" to "Полосы").forEach { (styleId, label) ->
+                val active = config.style == styleId
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) Color.White else SurfaceElevated)
+                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp))
+                        .clickable { onUpdate(config.copy(style = styleId)) }
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.Black else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        Text("Подпись телефона", color = TextSecondary, fontSize = 12.sp)
+        MinimalTextInput(
+            value = config.phoneName,
+            placeholder = "Телефон",
+            modifier = Modifier.fillMaxWidth(),
+            onValueChange = { onUpdate(config.copy(phoneName = it)) }
+        )
+
+        MinimalSwitchRow(
+            title = "Показывать Bluetooth-устройства",
+            checked = config.showBluetooth,
+            onCheckedChange = { onUpdate(config.copy(showBluetooth = it)) }
+        )
+
+        if (config.style == "rings") {
+            MinimalSwitchRow(
+                title = "Названия под кольцами",
+                checked = config.showDeviceNames,
+                onCheckedChange = { onUpdate(config.copy(showDeviceNames = it)) }
+            )
+        }
+    }
+
+    MinimalSection {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Найденные устройства (${devices.size})",
+                color = TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Обновить",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SurfaceElevated)
+                    .clickable(onClick = onRefresh)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            devices.forEach { dev ->
+                val badge = when (dev.kind) {
+                    "phone" -> if (dev.isCharging) "Заряжается" else "Смартфон"
+                    "headphones" -> "Наушники"
+                    "watch" -> "Часы / браслет"
+                    else -> "Bluetooth"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SurfaceElevated)
+                        .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = dev.name,
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = badge,
+                            color = TextMuted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Text(
+                        text = if (dev.level >= 0) "${dev.level}%" else "Подкл.",
+                        color = when {
+                            dev.isCharging -> StatusGreen
+                            dev.level in 0..20 -> DangerTint
+                            dev.level in 21..45 -> StatusAmber
+                            else -> StatusGreen
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatteryStyleTab(
+    config: BatteryWidgetConfig,
+    onUpdate: (BatteryWidgetConfig) -> Unit,
+    onSyncGlassStyle: () -> Unit
+) {
+    val glassPalette = listOf(
+        AndroidColor.WHITE,
+        AndroidColor.parseColor("#CBD5E1"),
+        AndroidColor.parseColor("#0B0B0F"),
+        AndroidColor.parseColor("#1E293B"),
+        AndroidColor.parseColor("#38BDF8"),
+        AndroidColor.parseColor("#2563EB"),
+        AndroidColor.parseColor("#8B5CF6"),
+        AndroidColor.parseColor("#EC4899"),
+        AndroidColor.parseColor("#10B981"),
+        AndroidColor.parseColor("#14B8A6"),
+        AndroidColor.parseColor("#F59E0B"),
+        AndroidColor.parseColor("#EF4444")
+    )
+
+    val textPalette = listOf(
+        AndroidColor.WHITE,
+        AndroidColor.parseColor("#CBD5E1"),
+        AndroidColor.parseColor("#FDE68A"),
+        AndroidColor.parseColor("#67E8F9"),
+        AndroidColor.parseColor("#38BDF8"),
+        AndroidColor.parseColor("#A78BFA"),
+        AndroidColor.parseColor("#FB7185"),
+        AndroidColor.parseColor("#34D399"),
+        AndroidColor.parseColor("#1E293B"),
+        AndroidColor.parseColor("#0B0B0F")
+    )
+
+    MinimalSection {
+        MinimalSwitchRow(
+            title = "Подложка из стекла",
+            checked = config.showGlassBg,
+            onCheckedChange = { onUpdate(config.copy(showGlassBg = it)) }
+        )
+        if (config.showGlassBg) {
+            HorizontalDivider(color = Hairline, thickness = 1.dp)
+            ColorSwatchRow(
+                label = "Цвет стекла",
+                palette = glassPalette,
+                selectedColor = config.rectColor,
+                onSelect = { onUpdate(config.copy(rectColor = it)) }
+            )
+            MinimalSlider(
+                label = "Плотность стекла",
+                valueText = "${(config.glassAlpha * 100).roundToInt()}%",
+                value = config.glassAlpha,
+                range = 0.06f..0.80f,
+                onValueChange = { onUpdate(config.copy(glassAlpha = it)) }
+            )
+            MinimalSlider(
+                label = "Скругление углов",
+                valueText = "${config.cornerRadiusDp.roundToInt()} dp",
+                value = config.cornerRadiusDp,
+                range = 4f..36f,
+                onValueChange = { onUpdate(config.copy(cornerRadiusDp = it)) }
+            )
+        }
+    }
+
+    MinimalSection {
+        MinimalSwitchRow(
+            title = "Автоцвет по уровню заряда",
+            checked = config.autoBatteryColor,
+            onCheckedChange = { onUpdate(config.copy(autoBatteryColor = it)) }
+        )
+        if (!config.autoBatteryColor) {
+            ColorSwatchRow(
+                label = "Цвет индикатора",
+                palette = listOf(
+                    AndroidColor.parseColor("#34D399"),
+                    AndroidColor.parseColor("#38BDF8"),
+                    AndroidColor.parseColor("#A78BFA"),
+                    AndroidColor.parseColor("#FB7185"),
+                    AndroidColor.parseColor("#FBBF24"),
+                    AndroidColor.WHITE
+                ),
+                selectedColor = config.accentColor,
+                onSelect = { onUpdate(config.copy(accentColor = it)) }
+            )
+        }
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+        ColorSwatchRow(
+            label = "Цвет процентов и иконок",
+            palette = textPalette,
+            selectedColor = config.textColor,
+            onSelect = { onUpdate(config.copy(textColor = it)) }
+        )
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+        ColorSwatchRow(
+            label = "Цвет подписей",
+            palette = textPalette,
+            selectedColor = config.subColor,
+            onSelect = { onUpdate(config.copy(subColor = it)) }
+        )
+    }
+
+    if (config.showGlassBg) {
+        MinimalSection {
+            Text("Единый стиль стекла", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SurfaceElevated)
+                    .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onSyncGlassStyle)
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Применить стиль ко всем стеклянным",
+                    color = TextPrimary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SingleCyrillicFontTab(
+    fontId: String,
+    weight: String,
+    italic: Boolean,
+    sampleText: String,
+    onSelectFont: (String) -> Unit,
+    onSelectWeight: (String) -> Unit,
+    onToggleItalic: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val rows = remember { ScheduleWidgetRenderer.FONT_PRESETS.chunked(3) }
+
+    MinimalSection {
+        Text("Начертание", color = TextSecondary, fontSize = 12.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf("thin" to "Тонкий", "regular" to "Обычный", "bold" to "Жирный").forEach { (wId, label) ->
+                val active = weight == wId
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (active) Color.White else SurfaceElevated)
+                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp))
+                        .clickable { onSelectWeight(wId) }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.Black else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
+            }
+        }
+        MinimalSwitchRow(
+            title = "Курсив",
+            checked = italic,
+            onCheckedChange = onToggleItalic
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        rows.forEach { rowPresets ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                rowPresets.forEach { preset ->
+                    val selected = fontId == preset.id
+                    val resolved = remember(preset.id, weight) {
+                        ScheduleWidgetRenderer.resolveFont(context, preset.id, weight)
+                    }
+                    val fontFamily = remember(resolved.typeface) { FontFamily(resolved.typeface) }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(78.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (selected) Color.White else SurfaceCard)
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) Color.White else Hairline,
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                            .clickable { onSelectFont(preset.id) }
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = sampleText,
+                                fontFamily = fontFamily,
+                                fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+                                fontWeight = if (resolved.needsFakeBold) FontWeight.Bold else FontWeight.Normal,
+                                color = if (selected) Color.Black else TextPrimary,
+                                fontSize = if (preset.id in listOf("unbounded", "jetbrains", "ibmplex", "firacode", "russo")) 14.sp else 17.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip
+                            )
+                        }
+                        Text(
+                            text = preset.title,
+                            color = if (selected) Color.Black.copy(alpha = 0.65f) else TextMuted,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                repeat(3 - rowPresets.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
@@ -2524,102 +3572,15 @@ private fun ChecklistFontTab(
     config: ChecklistWidgetConfig,
     onUpdate: (ChecklistWidgetConfig) -> Unit
 ) {
-    val context = LocalContext.current
-    val rows = remember { ScheduleWidgetRenderer.FONT_PRESETS.chunked(3) }
-
-    MinimalSection {
-        Text("Начертание", color = TextSecondary, fontSize = 12.sp)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            listOf("thin" to "Тонкий", "regular" to "Обычный", "bold" to "Жирный").forEach { (wId, label) ->
-                val active = config.fontWeight == wId
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (active) Color.White else SurfaceElevated)
-                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp))
-                        .clickable { onUpdate(config.copy(fontWeight = wId)) }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (active) Color.Black else TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
-                    )
-                }
-            }
-        }
-        MinimalSwitchRow(
-            title = "Курсив",
-            checked = config.fontItalic,
-            onCheckedChange = { onUpdate(config.copy(fontItalic = it)) }
-        )
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        rows.forEach { rowPresets ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                rowPresets.forEach { preset ->
-                    val selected = config.fontId == preset.id
-                    val resolved = remember(preset.id, config.fontWeight) {
-                        ScheduleWidgetRenderer.resolveFont(context, preset.id, config.fontWeight)
-                    }
-                    val fontFamily = remember(resolved.typeface) { FontFamily(resolved.typeface) }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(78.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (selected) Color.White else SurfaceCard)
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) Color.White else Hairline,
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                            .clickable { onUpdate(config.copy(fontId = preset.id)) }
-                            .padding(horizontal = 6.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Задача",
-                                fontFamily = fontFamily,
-                                fontStyle = if (config.fontItalic) FontStyle.Italic else FontStyle.Normal,
-                                fontWeight = if (resolved.needsFakeBold) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selected) Color.Black else TextPrimary,
-                                fontSize = if (preset.id in listOf("unbounded", "jetbrains", "ibmplex", "firacode", "russo")) 14.sp else 17.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip
-                            )
-                        }
-                        Text(
-                            text = preset.title,
-                            color = if (selected) Color.Black.copy(alpha = 0.65f) else TextMuted,
-                            fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                repeat(3 - rowPresets.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
+    SingleCyrillicFontTab(
+        fontId = config.fontId,
+        weight = config.fontWeight,
+        italic = config.fontItalic,
+        sampleText = "Задача",
+        onSelectFont = { onUpdate(config.copy(fontId = it)) },
+        onSelectWeight = { onUpdate(config.copy(fontWeight = it)) },
+        onToggleItalic = { onUpdate(config.copy(fontItalic = it)) }
+    )
 }
 
 @Composable
@@ -2717,7 +3678,7 @@ private fun ChecklistStyleTab(
     MinimalSection {
         Text("Единый стиль стекла", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Text(
-            text = "Скопировать цвет стекла, плотность, углы, цвет текста и шрифт сразу на Расписание, Напоминания, Чек-лист и Отсчёт.",
+            text = "Скопировать цвет стекла, плотность, углы, цвет текста и шрифт сразу на все стеклянные виджеты.",
             color = TextMuted,
             fontSize = 11.sp,
             lineHeight = 16.sp
@@ -4036,7 +4997,7 @@ private fun ReminderStyleTab(
             fontWeight = FontWeight.Medium
         )
         Text(
-            text = "Скопировать цвет стекла, плотность, углы, цвета и шрифты сразу на Расписание, Напоминания, Чек-лист и Отсчёт.",
+            text = "Скопировать цвет стекла, плотность, углы, цвета и шрифты сразу на все стеклянные виджеты.",
             color = TextMuted,
             fontSize = 11.sp,
             lineHeight = 16.sp
@@ -4566,7 +5527,7 @@ private fun ScheduleStyleTab(
             fontWeight = FontWeight.Medium
         )
         Text(
-            text = "Скопировать цвет стекла, плотность, углы, цвета и шрифты сразу на Расписание, Напоминания, Чек-лист и Отсчёт.",
+            text = "Скопировать цвет стекла, плотность, углы, цвета и шрифты сразу на все стеклянные виджеты.",
             color = TextMuted,
             fontSize = 11.sp,
             lineHeight = 16.sp
