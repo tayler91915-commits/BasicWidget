@@ -24,7 +24,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) updateWidget(context, manager, id)
-        scheduleNextMidnightUpdate(context)
+        scheduleNextUpdate(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -39,7 +39,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        cancelMidnightUpdate(context)
+        cancelScheduledUpdate(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -58,15 +58,19 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
     companion object {
         const val ACTION_DAY_TICK = "com.galaxymode.basicwidget.ACTION_SCHEDULE_DAY_TICK"
         private const val REQUEST_CODE_OPEN_SCHEDULE = 4204
-        private const val REQUEST_CODE_MIDNIGHT_ALARM = 4205
-        private const val MAX_SCHEDULE_PIXELS = 110_000f      // ~440 КБ — безопасно для Binder и One UI
-        private const val FALLBACK_SCHEDULE_PIXELS = 45_000f  // ~180 КБ — резервный рендер
+        private const val REQUEST_CODE_SCHEDULE_ALARM = 4205
+        private const val MAX_SCHEDULE_PIXELS = 95_000f       // ~380 КБ — безопасно для Binder и One UI
+        private const val FALLBACK_SCHEDULE_PIXELS = 42_000f  // ~168 КБ — резервный рендер
 
         fun hasActiveWidgets(context: Context): Boolean {
-            val manager = AppWidgetManager.getInstance(context)
-            return manager.getAppWidgetIds(
-                ComponentName(context, ScheduleWidgetProvider::class.java)
-            ).isNotEmpty()
+            return try {
+                val manager = AppWidgetManager.getInstance(context)
+                manager.getAppWidgetIds(
+                    ComponentName(context, ScheduleWidgetProvider::class.java)
+                ).isNotEmpty()
+            } catch (_: Throwable) {
+                false
+            }
         }
 
         fun buildOpenAppPendingIntent(context: Context): PendingIntent {
@@ -82,26 +86,28 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             )
         }
 
-        private fun buildMidnightPendingIntent(context: Context): PendingIntent {
+        private fun buildAlarmPendingIntent(context: Context): PendingIntent {
             val intent = Intent(context, ScheduleWidgetProvider::class.java).apply {
                 action = ACTION_DAY_TICK
             }
             return PendingIntent.getBroadcast(
                 context,
-                REQUEST_CODE_MIDNIGHT_ALARM,
+                REQUEST_CODE_SCHEDULE_ALARM,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
 
-        fun scheduleNextMidnightUpdate(context: Context) {
+        fun scheduleNextUpdate(context: Context) {
             if (!hasActiveWidgets(context)) {
-                cancelMidnightUpdate(context)
+                cancelScheduledUpdate(context)
                 return
             }
-            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val pending = buildMidnightPendingIntent(context)
+            val now = Calendar.getInstance()
+            val nowMs = now.timeInMillis
+
             val nextMidnightMs = Calendar.getInstance().apply {
+                timeInMillis = nowMs
                 add(Calendar.DAY_OF_YEAR, 1)
                 set(Calendar.HOUR_OF_DAY, 0)
                 set(Calendar.MINUTE, 0)
@@ -109,47 +115,60 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 set(Calendar.MILLISECOND, 0)
             }.timeInMillis
 
+            val cfg = ScheduleWidgetRenderer.loadConfig(context)
+            val nextTransitionMs = ScheduleWidgetRenderer.getNextHighlightTransitionMs(cfg, now)
+            val triggerAtMs = if (nextTransitionMs != null && nextTransitionMs > nowMs && nextTransitionMs < nextMidnightMs) {
+                nextTransitionMs
+            } else {
+                nextMidnightMs
+            }.coerceAtLeast(nowMs + 2_000L)
+
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val pending = buildAlarmPendingIntent(context)
             try {
                 when {
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                         if (am.canScheduleExactAlarms()) {
-                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMidnightMs, pending)
+                            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pending)
                         } else {
-                            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMidnightMs, pending)
+                            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pending)
                         }
                     }
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> {
-                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextMidnightMs, pending)
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pending)
                     }
                     else -> {
-                        am.setExact(AlarmManager.RTC_WAKEUP, nextMidnightMs, pending)
+                        am.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, pending)
                     }
                 }
             } catch (_: Throwable) {
                 try {
-                    am.set(AlarmManager.RTC_WAKEUP, nextMidnightMs, pending)
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pending)
                 } catch (_: Throwable) {
                 }
             }
         }
 
-        fun cancelMidnightUpdate(context: Context) {
+        fun cancelScheduledUpdate(context: Context) {
             try {
                 val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-                am.cancel(buildMidnightPendingIntent(context))
+                am.cancel(buildAlarmPendingIntent(context))
             } catch (_: Throwable) {
             }
         }
 
         fun updateAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, ScheduleWidgetProvider::class.java))
-            if (ids.isEmpty()) {
-                cancelMidnightUpdate(context)
-                return
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, ScheduleWidgetProvider::class.java))
+                if (ids.isEmpty()) {
+                    cancelScheduledUpdate(context)
+                    return
+                }
+                for (id in ids) updateWidget(context, manager, id)
+                scheduleNextUpdate(context)
+            } catch (_: Throwable) {
             }
-            for (id in ids) updateWidget(context, manager, id)
-            scheduleNextMidnightUpdate(context)
         }
 
         private fun scaleToBudget(w: Int, h: Int, maxPixels: Float): Pair<Int, Int> {
