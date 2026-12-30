@@ -79,6 +79,10 @@ jobs:
           copy_file "." "checklist_widget_layout.xml*" "clean_app/src/main/res/layout/checklist_widget_layout.xml"
           copy_file "." "countdown_widget_info.xml*" "clean_app/src/main/res/xml/countdown_widget_info.xml"
           copy_file "." "countdown_widget_layout.xml*" "clean_app/src/main/res/layout/countdown_widget_layout.xml"
+          copy_file "." "calendar_widget_info.xml*" "clean_app/src/main/res/xml/calendar_widget_info.xml"
+          copy_file "." "calendar_widget_layout.xml*" "clean_app/src/main/res/layout/calendar_widget_layout.xml"
+          copy_file "." "battery_widget_info.xml*" "clean_app/src/main/res/xml/battery_widget_info.xml"
+          copy_file "." "battery_widget_layout.xml*" "clean_app/src/main/res/layout/battery_widget_layout.xml"
 
           copy_file "." "BgRemover.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/BgRemover.kt"
           copy_file "." "WidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WidgetRenderer.kt"
@@ -94,9 +98,13 @@ jobs:
           copy_file "." "ChecklistWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/ChecklistWidgetProvider.kt"
           copy_file "." "CountdownWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/CountdownWidgetRenderer.kt"
           copy_file "." "CountdownWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/CountdownWidgetProvider.kt"
+          copy_file "." "CalendarWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/CalendarWidgetRenderer.kt"
+          copy_file "." "CalendarWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/CalendarWidgetProvider.kt"
+          copy_file "." "BatteryWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/BatteryWidgetRenderer.kt"
+          copy_file "." "BatteryWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/BatteryWidgetProvider.kt"
           copy_file "." "MainActivity.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
 
-          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "CountdownWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
+          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "BatteryWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
             cat << 'EOF' > clean_app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -109,6 +117,8 @@ jobs:
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+              <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
               <application
                   android:icon="@mipmap/ic_launcher"
                   android:roundIcon="@mipmap/ic_launcher_round"
@@ -211,6 +221,46 @@ jobs:
                       </intent-filter>
                       <meta-data android:name="android.appwidget.provider" android:resource="@xml/countdown_widget_info" />
                   </receiver>
+                  <receiver
+                      android:name=".CalendarWidgetProvider"
+                      android:label="Basic Widget — Календарь"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_CALENDAR_PREV" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_CALENDAR_NEXT" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_CALENDAR_RESET" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_CALENDAR_MIDNIGHT" />
+                          <action android:name="android.intent.action.DATE_CHANGED" />
+                          <action android:name="android.intent.action.TIME_SET" />
+                          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/calendar_widget_info" />
+                  </receiver>
+                  <receiver
+                      android:name=".BatteryWidgetProvider"
+                      android:label="Basic Widget — Заряд"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_BATTERY_TICK" />
+                          <action android:name="android.bluetooth.device.action.BATTERY_LEVEL_CHANGED" />
+                          <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                          <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
+                          <action android:name="android.bluetooth.adapter.action.STATE_CHANGED" />
+                          <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                          <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+                          <action android:name="android.intent.action.BATTERY_LOW" />
+                          <action android:name="android.intent.action.BATTERY_OKAY" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/battery_widget_info" />
+                  </receiver>
                   <service
                       android:name=".MediaWidgetService"
                       android:exported="false"
@@ -222,7 +272,7 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "UPDATED AndroidManifest.xml WITH 6 WIDGETS"
+            echo "UPDATED AndroidManifest.xml WITH 8 WIDGETS"
           fi
 
           # === Превью-карточки для меню выбора виджетов One UI ===
@@ -278,6 +328,26 @@ jobs:
                   android:fillColor="#FF090B10"
                   android:pathData="M18,14.5 L30.5,22 L18,29.5 Z" />
           </vector>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/drawable/preview_ring_green.xml
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="oval">
+              <solid android:color="#1A34D399" />
+              <stroke
+                  android:width="3.5dp"
+                  android:color="#FF34D399" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/drawable/preview_ring_blue.xml
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="oval">
+              <solid android:color="#1A38BDF8" />
+              <stroke
+                  android:width="3.5dp"
+                  android:color="#FF38BDF8" />
+          </shape>
           EOF
 
           cat << 'EOF' > clean_app/src/main/res/layout/preview_clock_layout.xml
@@ -427,7 +497,7 @@ jobs:
                           android:layout_width="wrap_content"
                           android:layout_height="wrap_content"
                           android:text="16:00"
-                          android:textColor="#CCDBD5E1"
+                          android:textColor="#CCCBD5E1"
                           android:textSize="12sp"
                           android:textStyle="bold" />
                   </LinearLayout>
@@ -580,7 +650,143 @@ jobs:
           </FrameLayout>
           EOF
 
-          # === Конфиги всех 6 виджетов с previewLayout ===
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_calendar_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:orientation="vertical"
+                  android:padding="12dp">
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:gravity="center_vertical"
+                      android:orientation="horizontal"
+                      android:paddingBottom="6dp">
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="‹"
+                          android:textColor="#99FFFFFF"
+                          android:textSize="16sp" />
+                      <TextView
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:gravity="center"
+                          android:text="Декабрь 2026"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="13sp"
+                          android:textStyle="bold" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="›"
+                          android:textColor="#99FFFFFF"
+                          android:textSize="16sp" />
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:paddingBottom="4dp">
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Пн" android:textColor="#99FFFFFF" android:textSize="10sp" android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Вт" android:textColor="#99FFFFFF" android:textSize="10sp" android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Ср" android:textColor="#99FFFFFF" android:textSize="10sp" android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Чт" android:textColor="#99FFFFFF" android:textSize="10sp" android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Пт" android:textColor="#99FFFFFF" android:textSize="10sp" android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Сб" android:textColor="#FFFF4554" android:textSize="10sp" android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Вс" android:textColor="#FFFF4554" android:textSize="10sp" android:textStyle="bold" />
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="14" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="15" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="16" android:textColor="#FF38BDF8" android:textSize="11sp" android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="17" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="18" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="19" android:textColor="#FFFF4554" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="20" android:textColor="#FFFF4554" android:textSize="11sp" />
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="21" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="22" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="23" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="24" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="25" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="26" android:textColor="#FFFF4554" android:textSize="11sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="27" android:textColor="#FFFF4554" android:textSize="11sp" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_battery_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:gravity="center"
+                  android:orientation="horizontal"
+                  android:padding="12dp">
+                  <LinearLayout
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:gravity="center"
+                      android:orientation="vertical">
+                      <TextView
+                          android:layout_width="46dp"
+                          android:layout_height="46dp"
+                          android:background="@drawable/preview_ring_green"
+                          android:gravity="center"
+                          android:text="84%"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="5dp"
+                          android:text="Телефон"
+                          android:textColor="#CCCBD5E1"
+                          android:textSize="11sp" />
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:gravity="center"
+                      android:orientation="vertical">
+                      <TextView
+                          android:layout_width="46dp"
+                          android:layout_height="46dp"
+                          android:background="@drawable/preview_ring_blue"
+                          android:gravity="center"
+                          android:text="70%"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="5dp"
+                          android:text="Buds"
+                          android:textColor="#CCCBD5E1"
+                          android:textSize="11sp" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # === Конфиги всех 8 виджетов с previewLayout ===
           if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/basic_widget_info.xml; then
             cat << 'EOF' > clean_app/src/main/res/xml/basic_widget_info.xml
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -713,6 +919,36 @@ jobs:
           EOF
           fi
 
+          if [ ! -f clean_app/src/main/res/xml/calendar_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/calendar_widget_info.xml; then
+            cat << 'EOF' > clean_app/src/main/res/xml/calendar_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="160dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="3"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/calendar_widget_layout"
+              android:previewLayout="@layout/preview_calendar_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
+          if [ ! -f clean_app/src/main/res/xml/battery_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/battery_widget_info.xml; then
+            cat << 'EOF' > clean_app/src/main/res/xml/battery_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="90dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/battery_widget_layout"
+              android:previewLayout="@layout/preview_battery_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
           # Стеклянный фон для стартового и резервного отображения виджетов
           cat << 'EOF' > clean_app/src/main/res/drawable/reminder_fallback_bg.xml
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
@@ -825,7 +1061,7 @@ jobs:
                       android:layout_height="wrap_content"
                       android:layout_marginTop="4dp"
                       android:text="Нажмите, чтобы добавить"
-                      android:textColor="#CCDBD5E1"
+                      android:textColor="#CCCBD5E1"
                       android:textSize="12sp" />
               </LinearLayout>
 
@@ -920,6 +1156,135 @@ jobs:
 
               <ImageView
                   android:id="@+id/countdown_widget_image"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY"
+                  android:visibility="gone" />
+          </FrameLayout>
+          EOF
+
+          # Разметка Календаря с кликабельными стрелками ‹ / ›, сбросом на текущий месяц и резервным слоем
+          cat << 'EOF' > clean_app/src/main/res/layout/calendar_widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/calendar_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+
+              <LinearLayout
+                  android:id="@+id/calendar_widget_fallback"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:layout_margin="4dp"
+                  android:background="@drawable/reminder_fallback_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="14dp">
+
+                  <TextView
+                      android:id="@+id/calendar_fallback_title"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Календарь"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="16sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/calendar_fallback_sub"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="Нажмите, чтобы открыть"
+                      android:textColor="#CCCBD5E1"
+                      android:textSize="12sp" />
+              </LinearLayout>
+
+              <ImageView
+                  android:id="@+id/calendar_widget_image"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY"
+                  android:visibility="gone" />
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical"
+                  android:padding="4dp">
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="36dp"
+                      android:orientation="horizontal">
+
+                      <FrameLayout
+                          android:id="@+id/calendar_prev_hit"
+                          android:layout_width="44dp"
+                          android:layout_height="match_parent"
+                          android:background="@android:color/transparent" />
+
+                      <FrameLayout
+                          android:id="@+id/calendar_title_hit"
+                          android:layout_width="0dp"
+                          android:layout_height="match_parent"
+                          android:layout_weight="1"
+                          android:background="@android:color/transparent" />
+
+                      <FrameLayout
+                          android:id="@+id/calendar_next_hit"
+                          android:layout_width="44dp"
+                          android:layout_height="match_parent"
+                          android:background="@android:color/transparent" />
+                  </LinearLayout>
+
+                  <FrameLayout
+                      android:id="@+id/calendar_body_hit"
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:background="@android:color/transparent" />
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # Разметка виджета Заряда и Bluetooth-устройств
+          cat << 'EOF' > clean_app/src/main/res/layout/battery_widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/battery_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+
+              <LinearLayout
+                  android:id="@+id/battery_widget_fallback"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:layout_margin="4dp"
+                  android:background="@drawable/reminder_fallback_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="14dp">
+
+                  <TextView
+                      android:id="@+id/battery_fallback_title"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Заряд устройств"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="15sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/battery_fallback_sub"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="Нажмите для настройки"
+                      android:textColor="#CCCBD5E1"
+                      android:textSize="11sp" />
+              </LinearLayout>
+
+              <ImageView
+                  android:id="@+id/battery_widget_image"
                   android:layout_width="match_parent"
                   android:layout_height="match_parent"
                   android:scaleType="fitXY"
@@ -1151,7 +1516,7 @@ jobs:
           download_font "blackops.ttf"    "Black+Ops+One"
           download_font "wallpoet.ttf"    "Wallpoet"
 
-          # === Кириллические шрифты для Расписания, Напоминаний, Чек-листа и Отсчёта (24 семейства) ===
+          # === Кириллические шрифты для всех стеклянных виджетов (24 семейства) ===
           download_font "sched_inter_light.ttf"        "Inter:wght@200"
           download_font "sched_inter_regular.ttf"      "Inter:wght@400"
           download_font "sched_inter_bold.ttf"         "Inter:wght@700"
