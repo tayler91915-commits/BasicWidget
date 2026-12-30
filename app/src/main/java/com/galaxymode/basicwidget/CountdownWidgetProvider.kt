@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -38,6 +39,19 @@ class CountdownWidgetProvider : AppWidgetProvider() {
         updateWidget(context, manager, id)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        for (id in appWidgetIds) {
+            try {
+                CountdownWidgetRenderer.deleteConfig(context, id)
+            } catch (_: Throwable) {
+            }
+        }
+        if (!hasActiveWidgets(context)) {
+            cancelMidnightUpdate(context)
+        }
+    }
+
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         cancelMidnightUpdate(context)
@@ -58,7 +72,7 @@ class CountdownWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_COUNTDOWN_MIDNIGHT = "com.galaxymode.basicwidget.ACTION_COUNTDOWN_MIDNIGHT"
-        private const val REQUEST_CODE_OPEN_COUNTDOWN = 4501
+        private const val REQUEST_CODE_OPEN_COUNTDOWN_BASE = 46_000
         private const val REQUEST_CODE_MIDNIGHT_ALARM = 4502
         private const val MAX_COUNTDOWN_PIXELS = 85_000f
         private const val FALLBACK_COUNTDOWN_PIXELS = 38_000f
@@ -74,14 +88,22 @@ class CountdownWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        fun buildOpenAppPendingIntent(context: Context): PendingIntent {
+        fun buildOpenAppPendingIntent(
+            context: Context,
+            widgetId: Int = CountdownWidgetRenderer.DEFAULT_WIDGET_ID
+        ): PendingIntent {
             val openIntent = Intent(context, MainActivity::class.java).apply {
+                data = Uri.parse("basicwidget://open/countdown/$widgetId")
                 putExtra("open_section", "countdown")
+                if (widgetId > 0) {
+                    putExtra("widget_id", widgetId)
+                }
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }
+            val reqCode = REQUEST_CODE_OPEN_COUNTDOWN_BASE + (widgetId.coerceAtLeast(0) and 0x3FF)
             return PendingIntent.getActivity(
                 context,
-                REQUEST_CODE_OPEN_COUNTDOWN,
+                reqCode,
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -146,6 +168,19 @@ class CountdownWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        fun updateWidgetById(context: Context, widgetId: Int) {
+            if (widgetId <= 0) {
+                updateAll(context)
+                return
+            }
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                updateWidget(context, manager, widgetId)
+                scheduleNextMidnightUpdate(context)
+            } catch (_: Throwable) {
+            }
+        }
+
         fun updateAll(context: Context) {
             try {
                 val manager = AppWidgetManager.getInstance(context)
@@ -192,7 +227,7 @@ class CountdownWidgetProvider : AppWidgetProvider() {
                 views.setViewVisibility(R.id.countdown_widget_fallback, View.GONE)
                 views.setViewVisibility(R.id.countdown_widget_image, View.VISIBLE)
                 views.setImageViewBitmap(R.id.countdown_widget_image, bitmap)
-                views.setOnClickPendingIntent(R.id.countdown_widget_root, buildOpenAppPendingIntent(context))
+                views.setOnClickPendingIntent(R.id.countdown_widget_root, buildOpenAppPendingIntent(context, id))
                 manager.updateAppWidget(id, views)
                 true
             } catch (_: Throwable) {
@@ -217,7 +252,7 @@ class CountdownWidgetProvider : AppWidgetProvider() {
                 views.setTextColor(R.id.countdown_fallback_title, cfg.textColor)
                 views.setTextColor(R.id.countdown_fallback_number, cfg.numberColorStart)
                 views.setTextColor(R.id.countdown_fallback_sub, cfg.subColor)
-                views.setOnClickPendingIntent(R.id.countdown_widget_root, buildOpenAppPendingIntent(context))
+                views.setOnClickPendingIntent(R.id.countdown_widget_root, buildOpenAppPendingIntent(context, id))
                 manager.updateAppWidget(id, views)
             } catch (_: Throwable) {
             }
@@ -255,7 +290,7 @@ class CountdownWidgetProvider : AppWidgetProvider() {
 
             val baseW = (widthDp * density).roundToInt().coerceAtLeast(200)
             val baseH = (heightDp * density).roundToInt().coerceAtLeast(110)
-            val cfg = CountdownWidgetRenderer.loadConfig(context)
+            val cfg = CountdownWidgetRenderer.loadConfig(context, id)
 
             val (w1, h1) = scaleToBudget(baseW, baseH, MAX_COUNTDOWN_PIXELS)
             if (pushRenderedBitmap(context, manager, id, w1, h1, widthDp, density, cfg)) return
