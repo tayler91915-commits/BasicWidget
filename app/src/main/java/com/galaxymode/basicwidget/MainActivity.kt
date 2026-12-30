@@ -65,6 +65,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -86,6 +87,13 @@ private val StatusGreen = Color(0xFF34D399)
 private val StatusAmber = Color(0xFFFBBF24)
 private val DangerTint = Color(0xFFFB7185)
 private val WeekendRed = Color(0xFFFF4554)
+
+private val BACKUP_PREF_NAMES = listOf(
+    "basic_widget",
+    "basic_media_widget",
+    "basic_schedule_widget",
+    "basic_reminder_widget"
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -166,13 +174,151 @@ private fun formatSpeed(speed: Float): String {
     }
 }
 
+private fun updateAllWidgetsSafe(context: Context) {
+    try { ClockWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { MediaWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { ScheduleWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { ReminderWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+}
+
+private fun exportBackupJson(context: Context): String {
+    val root = JSONObject()
+    root.put("app", "BasicWidget")
+    root.put("version", 2)
+    root.put("exportedAt", System.currentTimeMillis())
+    val prefsObj = JSONObject()
+    for (prefName in BACKUP_PREF_NAMES) {
+        val entries = context.getSharedPreferences(prefName, Context.MODE_PRIVATE).all
+        val sectionObj = JSONObject()
+        for ((k, v) in entries) {
+            if (v == null) continue
+            val item = JSONObject()
+            when (v) {
+                is Boolean -> {
+                    item.put("t", "b")
+                    item.put("v", v)
+                }
+                is Int -> {
+                    item.put("t", "i")
+                    item.put("v", v)
+                }
+                is Long -> {
+                    item.put("t", "l")
+                    item.put("v", v)
+                }
+                is Float -> {
+                    item.put("t", "f")
+                    item.put("v", v.toDouble())
+                }
+                is String -> {
+                    item.put("t", "s")
+                    item.put("v", v)
+                }
+                else -> continue
+            }
+            sectionObj.put(k, item)
+        }
+        prefsObj.put(prefName, sectionObj)
+    }
+    root.put("prefs", prefsObj)
+    return root.toString(2)
+}
+
+private fun importBackupJson(context: Context, rawJson: String): Boolean {
+    return try {
+        val root = JSONObject(rawJson)
+        val prefsObj = root.optJSONObject("prefs") ?: return false
+        for (prefName in BACKUP_PREF_NAMES) {
+            val sectionObj = prefsObj.optJSONObject(prefName) ?: continue
+            val editor = context.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit()
+            editor.clear()
+            val keys = sectionObj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val item = sectionObj.optJSONObject(k) ?: continue
+                when (item.optString("t")) {
+                    "b" -> editor.putBoolean(k, item.optBoolean("v"))
+                    "i" -> editor.putInt(k, item.optInt("v"))
+                    "l" -> editor.putLong(k, item.optLong("v"))
+                    "f" -> editor.putFloat(k, item.optDouble("v").toFloat())
+                    "s" -> editor.putString(k, item.optString("v"))
+                }
+            }
+            editor.apply()
+        }
+
+        // Если медиафайлы не переносились на новое устройство, аккуратно сбрасываем битые ссылки
+        val mediaCfg = MediaWidgetRenderer.loadConfig(context)
+        if (mediaCfg.mediaType == "photo" && !MediaWidgetRenderer.getPhotoFile(context).exists()) {
+            MediaWidgetRenderer.saveConfig(context, mediaCfg.copy(mediaType = "none", removePhotoBg = false))
+        } else if (mediaCfg.mediaType == "video" && !MediaWidgetRenderer.hasFrames(context, mediaCfg.frameCount)) {
+            MediaWidgetRenderer.saveConfig(context, mediaCfg.copy(mediaType = "none", isPlaying = false, frameCount = 0))
+        }
+
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
+private fun applyUnifiedGlassStyle(
+    context: Context,
+    rectColor: Int,
+    glassAlpha: Float,
+    cornerRadiusDp: Float,
+    textColor: Int,
+    timeColor: Int,
+    textFontId: String,
+    timeFontId: String,
+    textWeight: String,
+    timeWeight: String,
+    textItalic: Boolean,
+    timeItalic: Boolean
+) {
+    val sched = ScheduleWidgetRenderer.loadConfig(context).copy(
+        rectColor = rectColor,
+        glassAlpha = glassAlpha,
+        cornerRadiusDp = cornerRadiusDp,
+        textColor = textColor,
+        timeColor = timeColor,
+        textFontId = textFontId,
+        timeFontId = timeFontId,
+        textWeight = textWeight,
+        timeWeight = timeWeight,
+        textItalic = textItalic,
+        timeItalic = timeItalic
+    )
+    ScheduleWidgetRenderer.saveConfig(context, sched)
+
+    val rem = ReminderWidgetRenderer.loadConfig(context).copy(
+        rectColor = rectColor,
+        glassAlpha = glassAlpha,
+        cornerRadiusDp = cornerRadiusDp,
+        textColor = textColor,
+        timeColor = timeColor,
+        textFontId = textFontId,
+        timeFontId = timeFontId,
+        textWeight = textWeight,
+        timeWeight = timeWeight,
+        textItalic = textItalic,
+        timeItalic = timeItalic
+    )
+    ReminderWidgetRenderer.saveConfig(context, rem)
+
+    try { ScheduleWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { ReminderWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+}
+
 @Composable
 fun BasicWidgetApp(initialSection: Int = 0) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var activeSection by rememberSaveable { mutableIntStateOf(initialSection) }
     var showSystemDialog by remember { mutableStateOf(false) }
+    var showBackupDialog by remember { mutableStateOf(false) }
     var bgReady by remember { mutableStateOf(isBackgroundReady(context)) }
+    var reloadVersion by remember { mutableIntStateOf(0) }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -180,13 +326,63 @@ fun BasicWidgetApp(initialSection: Int = 0) {
         bgReady = isBackgroundReady(context)
     }
 
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        uri?.let {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    try {
+                        val json = exportBackupJson(context)
+                        context.contentResolver.openOutputStream(it)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                        } != null
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                Toast.makeText(
+                    context,
+                    if (ok) "Бэкап сохранён" else "Не удалось сохранить бэкап",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        uri?.let {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    try {
+                        val raw = context.contentResolver.openInputStream(it)?.use { input ->
+                            input.bufferedReader(Charsets.UTF_8).readText()
+                        } ?: return@withContext false
+                        val restored = importBackupJson(context, raw)
+                        if (restored) {
+                            updateAllWidgetsSafe(context)
+                        }
+                        restored
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                if (ok) {
+                    reloadVersion++
+                    Toast.makeText(context, "Настройки и расписание восстановлены", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(context, "Неверный файл бэкапа", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     // Автообновление всех установленных виджетов при открытии приложения
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
-            try { ClockWidgetProvider.updateAll(context) } catch (_: Throwable) {}
-            try { MediaWidgetProvider.updateAll(context) } catch (_: Throwable) {}
-            try { ScheduleWidgetProvider.updateAll(context) } catch (_: Throwable) {}
-            try { ReminderWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+            updateAllWidgetsSafe(context)
         }
     }
 
@@ -223,30 +419,51 @@ fun BasicWidgetApp(initialSection: Int = 0) {
             }
 
             Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(SurfaceCard)
-                    .border(1.dp, Hairline, CircleShape)
-                    .clickable {
-                        bgReady = isBackgroundReady(context)
-                        showSystemDialog = true
-                    }
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
                         .clip(CircleShape)
-                        .background(if (bgReady) StatusGreen else StatusAmber)
-                )
-                Text(
-                    text = "Фон",
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
-                )
+                        .background(SurfaceCard)
+                        .border(1.dp, Hairline, CircleShape)
+                        .clickable { showBackupDialog = true }
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = "Бэкап",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(SurfaceCard)
+                        .border(1.dp, Hairline, CircleShape)
+                        .clickable {
+                            bgReady = isBackgroundReady(context)
+                            showSystemDialog = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(if (bgReady) StatusGreen else StatusAmber)
+                    )
+                    Text(
+                        text = "Фон",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
 
@@ -301,11 +518,96 @@ fun BasicWidgetApp(initialSection: Int = 0) {
         Spacer(Modifier.height(12.dp))
 
         when (activeSection) {
-            0 -> ClockWidgetSection(modifier = Modifier.weight(1f))
-            1 -> MediaWidgetSection(modifier = Modifier.weight(1f))
-            2 -> ScheduleWidgetSection(modifier = Modifier.weight(1f))
-            else -> ReminderWidgetSection(modifier = Modifier.weight(1f))
+            0 -> ClockWidgetSection(
+                modifier = Modifier.weight(1f),
+                reloadVersion = reloadVersion
+            )
+            1 -> MediaWidgetSection(
+                modifier = Modifier.weight(1f),
+                reloadVersion = reloadVersion
+            )
+            2 -> ScheduleWidgetSection(
+                modifier = Modifier.weight(1f),
+                reloadVersion = reloadVersion,
+                onGlobalReload = { reloadVersion++ }
+            )
+            else -> ReminderWidgetSection(
+                modifier = Modifier.weight(1f),
+                reloadVersion = reloadVersion,
+                onGlobalReload = { reloadVersion++ }
+            )
         }
+    }
+
+    if (showBackupDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackupDialog = false },
+            containerColor = SurfaceCard,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    text = "Бэкап настроек",
+                    color = TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Сохраняет все настройки часов, стиль стекла, шрифты, расписание на 7 дней и очередь напоминаний в один JSON-файл.",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White)
+                            .clickable {
+                                showBackupDialog = false
+                                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                exportBackupLauncher.launch("BasicWidget_backup_$stamp.json")
+                            }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Экспорт в JSON",
+                            color = Color.Black,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SurfaceElevated)
+                            .border(1.dp, Hairline, RoundedCornerShape(14.dp))
+                            .clickable {
+                                showBackupDialog = false
+                                importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Импорт из JSON",
+                            color = TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBackupDialog = false }) {
+                    Text("Закрыть", color = TextSecondary)
+                }
+            }
+        )
     }
 
     if (showSystemDialog) {
@@ -388,7 +690,10 @@ fun BasicWidgetApp(initialSection: Int = 0) {
 }
 
 @Composable
-private fun ClockWidgetSection(modifier: Modifier = Modifier) {
+private fun ClockWidgetSection(
+    modifier: Modifier = Modifier,
+    reloadVersion: Int
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -397,6 +702,14 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
     var isProcessingBg by remember { mutableStateOf(false) }
     var previewTrigger by remember { mutableIntStateOf(0) }
     var activeTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(reloadVersion) {
+        if (reloadVersion > 0) {
+            config = WidgetRenderer.loadConfig(context)
+            hasClockPhoto = hasClockBackgroundFiles(context)
+            previewTrigger++
+        }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -624,7 +937,10 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MediaWidgetSection(modifier: Modifier = Modifier) {
+private fun MediaWidgetSection(
+    modifier: Modifier = Modifier,
+    reloadVersion: Int
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -634,6 +950,12 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
     var processProgress by remember { mutableFloatStateOf(-1f) }
     var processStatusText by remember { mutableStateOf("") }
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(reloadVersion) {
+        if (reloadVersion > 0) {
+            mediaConfig = MediaWidgetRenderer.loadConfig(context)
+        }
+    }
 
     val frameCache = remember {
         object : LruCache<Int, Bitmap>(16 * 1024) {
@@ -1270,15 +1592,34 @@ private fun MediaWidgetSection(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
+private fun ScheduleWidgetSection(
+    modifier: Modifier = Modifier,
+    reloadVersion: Int,
+    onGlobalReload: () -> Unit
+) {
     val context = LocalContext.current
 
     val todayIndex = remember { ScheduleWidgetRenderer.getCurrentDayIndex() }
     var selectedDay by rememberSaveable { mutableIntStateOf(todayIndex) }
     var scheduleConfig by remember { mutableStateOf(ScheduleWidgetRenderer.loadConfig(context)) }
     var activeTab by remember { mutableIntStateOf(0) }
+    var tickTrigger by remember { mutableIntStateOf(0) }
 
-    val previewBitmap = remember(scheduleConfig, selectedDay) {
+    LaunchedEffect(reloadVersion) {
+        if (reloadVersion > 0) {
+            scheduleConfig = ScheduleWidgetRenderer.loadConfig(context)
+            tickTrigger++
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000L)
+            tickTrigger++
+        }
+    }
+
+    val previewBitmap = remember(scheduleConfig, selectedDay, tickTrigger) {
         ScheduleWidgetRenderer.render(
             context = context,
             width = 900,
@@ -1435,7 +1776,29 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
             when (activeTab) {
                 0 -> ScheduleEventsTab(scheduleConfig, selectedDay) { scheduleConfig = it }
                 1 -> ScheduleFontTab(scheduleConfig) { scheduleConfig = it }
-                2 -> ScheduleStyleTab(scheduleConfig) { scheduleConfig = it }
+                2 -> ScheduleStyleTab(
+                    config = scheduleConfig,
+                    onUpdate = { scheduleConfig = it },
+                    onSyncGlassStyle = {
+                        ScheduleWidgetRenderer.saveConfig(context, scheduleConfig)
+                        applyUnifiedGlassStyle(
+                            context = context,
+                            rectColor = scheduleConfig.rectColor,
+                            glassAlpha = scheduleConfig.glassAlpha,
+                            cornerRadiusDp = scheduleConfig.cornerRadiusDp,
+                            textColor = scheduleConfig.textColor,
+                            timeColor = scheduleConfig.timeColor,
+                            textFontId = scheduleConfig.textFontId,
+                            timeFontId = scheduleConfig.timeFontId,
+                            textWeight = scheduleConfig.textWeight,
+                            timeWeight = scheduleConfig.timeWeight,
+                            textItalic = scheduleConfig.textItalic,
+                            timeItalic = scheduleConfig.timeItalic
+                        )
+                        onGlobalReload()
+                        Toast.makeText(context, "Единый стиль применён к Расписанию и Напоминаниям", Toast.LENGTH_SHORT).show()
+                    }
+                )
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -1451,7 +1814,7 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
                     ScheduleWidgetProvider.updateAll(context)
                     val todayShort = ScheduleWidgetRenderer.DAYS_SHORT[ScheduleWidgetRenderer.getCurrentDayIndex()]
                     val msg = if (ScheduleWidgetProvider.hasActiveWidgets(context)) {
-                        "Расписание сохранено (на виджете — $todayShort, автосмена в 00:00)"
+                        "Расписание сохранено (на виджете — $todayShort)"
                     } else {
                         "Сохранено! Добавь виджет «Basic Widget — Расписание» на рабочий стол"
                     }
@@ -1479,13 +1842,24 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ReminderWidgetSection(modifier: Modifier = Modifier) {
+private fun ReminderWidgetSection(
+    modifier: Modifier = Modifier,
+    reloadVersion: Int,
+    onGlobalReload: () -> Unit
+) {
     val context = LocalContext.current
 
     var reminderConfig by remember { mutableStateOf(ReminderWidgetRenderer.loadConfig(context)) }
     var activeTab by remember { mutableIntStateOf(0) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var notifGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+
+    LaunchedEffect(reloadVersion) {
+        if (reloadVersion > 0) {
+            reminderConfig = ReminderWidgetRenderer.loadConfig(context)
+            nowMs = System.currentTimeMillis()
+        }
+    }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -1525,7 +1899,6 @@ private fun ReminderWidgetSection(modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Живой предпросмотр стеклянного окна напоминаний
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1630,7 +2003,29 @@ private fun ReminderWidgetSection(modifier: Modifier = Modifier) {
                     onPersist = { persistAndSync(it) }
                 )
                 1 -> ReminderFontTab(reminderConfig) { reminderConfig = it }
-                2 -> ReminderStyleTab(reminderConfig) { reminderConfig = it }
+                2 -> ReminderStyleTab(
+                    config = reminderConfig,
+                    onUpdate = { reminderConfig = it },
+                    onSyncGlassStyle = {
+                        ReminderWidgetRenderer.saveConfig(context, reminderConfig)
+                        applyUnifiedGlassStyle(
+                            context = context,
+                            rectColor = reminderConfig.rectColor,
+                            glassAlpha = reminderConfig.glassAlpha,
+                            cornerRadiusDp = reminderConfig.cornerRadiusDp,
+                            textColor = reminderConfig.textColor,
+                            timeColor = reminderConfig.timeColor,
+                            textFontId = reminderConfig.textFontId,
+                            timeFontId = reminderConfig.timeFontId,
+                            textWeight = reminderConfig.textWeight,
+                            timeWeight = reminderConfig.timeWeight,
+                            textItalic = reminderConfig.textItalic,
+                            timeItalic = reminderConfig.timeItalic
+                        )
+                        onGlobalReload()
+                        Toast.makeText(context, "Единый стиль применён к Расписанию и Напоминаниям", Toast.LENGTH_SHORT).show()
+                    }
+                )
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -1681,6 +2076,9 @@ private fun ReminderListTab(
 
     var draftTitle by rememberSaveable { mutableStateOf("") }
     var draftNotifyText by rememberSaveable { mutableStateOf("") }
+    var draftRepeatMode by rememberSaveable { mutableStateOf("none") }
+    var draftIntervalHours by rememberSaveable { mutableIntStateOf(2) }
+    var draftQuietNight by rememberSaveable { mutableStateOf(true) }
 
     val defaultCal = remember {
         Calendar.getInstance().apply {
@@ -1716,7 +2114,6 @@ private fun ReminderListTab(
         String.format(Locale.US, "%02d:%02d", selHour, selMinute)
     }
 
-    // Карточка добавления нового напоминания
     MinimalSection {
         Text(
             text = "Новое напоминание",
@@ -1807,6 +2204,70 @@ private fun ReminderListTab(
             }
         }
 
+        // Режим повтора
+        Text("Повтор", color = TextSecondary, fontSize = 12.sp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ReminderWidgetRenderer.REPEAT_MODES.forEach { (modeId, label) ->
+                val active = draftRepeatMode == modeId
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (active) Color.White else SurfaceElevated)
+                        .border(1.dp, if (active) Color.White else Hairline, CircleShape)
+                        .clickable { draftRepeatMode = modeId }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.Black else TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        if (draftRepeatMode == "interval") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Интервал:", color = TextSecondary, fontSize = 12.sp)
+                listOf(1, 2, 3, 4, 6, 8, 12).forEach { hrs ->
+                    val active = draftIntervalHours == hrs
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (active) Color.White else SurfaceElevated)
+                            .border(1.dp, if (active) Color.White else Hairline, CircleShape)
+                            .clickable { draftIntervalHours = hrs }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "${hrs} ч",
+                            color = if (active) Color.Black else TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+            MinimalSwitchRow(
+                title = "Тихая ночь (23:00–08:00)",
+                checked = draftQuietNight,
+                onCheckedChange = { draftQuietNight = it }
+            )
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1818,17 +2279,32 @@ private fun ReminderListTab(
                         Toast.makeText(context, "Введите название события", Toast.LENGTH_SHORT).show()
                         return@clickable
                     }
-                    if (selectedTriggerMs <= System.currentTimeMillis()) {
-                        Toast.makeText(context, "Выберите будущее время", Toast.LENGTH_SHORT).show()
-                        return@clickable
-                    }
-                    val newItem = ReminderItem(
-                        id = System.currentTimeMillis(),
+                    val nowCheck = System.currentTimeMillis()
+                    val candidateItem = ReminderItem(
+                        id = nowCheck,
                         title = cleanTitle,
                         notifyText = draftNotifyText.trim(),
                         triggerAtMs = selectedTriggerMs,
-                        notified = false
+                        notified = false,
+                        repeatMode = draftRepeatMode,
+                        intervalHours = draftIntervalHours,
+                        quietNight = draftQuietNight
                     )
+                    val finalTriggerMs = if (selectedTriggerMs <= nowCheck) {
+                        if (draftRepeatMode != "none") {
+                            ReminderWidgetRenderer.computeNextOccurrence(candidateItem, nowCheck)
+                                ?: run {
+                                    Toast.makeText(context, "Выберите будущее время", Toast.LENGTH_SHORT).show()
+                                    return@clickable
+                                }
+                        } else {
+                            Toast.makeText(context, "Выберите будущее время", Toast.LENGTH_SHORT).show()
+                            return@clickable
+                        }
+                    } else {
+                        selectedTriggerMs
+                    }
+                    val newItem = candidateItem.copy(triggerAtMs = finalTriggerMs)
                     val updated = config.copy(
                         items = (config.items + newItem).sortedBy { it.triggerAtMs }
                     )
@@ -1852,7 +2328,6 @@ private fun ReminderListTab(
     val upcoming = config.items.filter { !it.notified && it.triggerAtMs > nowMs }
     val past = config.items.filter { it.notified || it.triggerAtMs <= nowMs }
 
-    // Список активных напоминаний
     MinimalSection {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1924,6 +2399,13 @@ private fun ReminderListTab(
                                 color = if (isNext) StatusGreen else TextMuted,
                                 fontSize = 11.sp
                             )
+                            if (item.repeatMode != "none") {
+                                Text(
+                                    text = "↻ ${ReminderWidgetRenderer.formatRepeatLabel(item)}",
+                                    color = TextSecondary,
+                                    fontSize = 10.sp
+                                )
+                            }
                         }
 
                         Spacer(Modifier.width(8.dp))
@@ -2150,7 +2632,8 @@ private fun ReminderFontTab(
 @Composable
 private fun ReminderStyleTab(
     config: ReminderWidgetConfig,
-    onUpdate: (ReminderWidgetConfig) -> Unit
+    onUpdate: (ReminderWidgetConfig) -> Unit,
+    onSyncGlassStyle: () -> Unit
 ) {
     val glassPalette = listOf(
         AndroidColor.WHITE,
@@ -2230,6 +2713,38 @@ private fun ReminderStyleTab(
             selectedColor = config.countdownColor,
             onSelect = { onUpdate(config.copy(countdownColor = it)) }
         )
+    }
+
+    MinimalSection {
+        Text(
+            text = "Единый стиль стекла",
+            color = TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            text = "Скопировать цвет стекла, плотность, углы, цвета и шрифты сразу на Расписание и Напоминания.",
+            color = TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                .clickable(onClick = onSyncGlassStyle)
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Применить стиль ко всем стеклянным",
+                color = TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 
@@ -2411,7 +2926,7 @@ private fun ScheduleEventsTab(
             .padding(14.dp)
     ) {
         Text(
-            text = "Для каждого дня недели сохраняется своё расписание. Виджет автоматически переключается при наступлении нового дня в 00:00.",
+            text = "Указывайте время как 08:30 или 08:30–10:00 — виджет сам подсветит текущее событие и затемнит прошедшие.",
             color = TextMuted,
             fontSize = 12.sp,
             lineHeight = 17.sp
@@ -2596,7 +3111,7 @@ private fun ScheduleFontTab(
                                 fontStyle = if (selectedItalic) FontStyle.Italic else FontStyle.Normal,
                                 fontWeight = if (resolved.needsFakeBold) FontWeight.Bold else FontWeight.Normal,
                                 color = if (selected) Color.Black else TextPrimary,
-                                fontSize = if (preset.id in listOf("unbounded", "jetbrains", "ibmplex")) 15.sp else 18.sp,
+                                fontSize = if (preset.id in listOf("unbounded", "jetbrains", "ibmplex", "firacode", "russo")) 15.sp else 18.sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Clip
@@ -2624,7 +3139,8 @@ private fun ScheduleFontTab(
 @Composable
 private fun ScheduleStyleTab(
     config: ScheduleWidgetConfig,
-    onUpdate: (ScheduleWidgetConfig) -> Unit
+    onUpdate: (ScheduleWidgetConfig) -> Unit,
+    onSyncGlassStyle: () -> Unit
 ) {
     val glassPalette = listOf(
         AndroidColor.WHITE,
@@ -2685,6 +3201,30 @@ private fun ScheduleStyleTab(
             checked = config.showDividers,
             onCheckedChange = { onUpdate(config.copy(showDividers = it)) }
         )
+
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        MinimalSwitchRow(
+            title = "Подсветка текущего события",
+            checked = config.highlightActive,
+            onCheckedChange = { onUpdate(config.copy(highlightActive = it)) }
+        )
+
+        if (config.highlightActive) {
+            ColorSwatchRow(
+                label = "Цвет акцента",
+                palette = listOf(
+                    AndroidColor.parseColor("#34D399"),
+                    AndroidColor.parseColor("#38BDF8"),
+                    AndroidColor.parseColor("#A78BFA"),
+                    AndroidColor.parseColor("#FB7185"),
+                    AndroidColor.parseColor("#FBBF24"),
+                    AndroidColor.WHITE
+                ),
+                selectedColor = config.accentColor,
+                onSelect = { onUpdate(config.copy(accentColor = it)) }
+            )
+        }
     }
 
     MinimalSection {
@@ -2703,6 +3243,38 @@ private fun ScheduleStyleTab(
             selectedColor = config.timeColor,
             onSelect = { onUpdate(config.copy(timeColor = it)) }
         )
+    }
+
+    MinimalSection {
+        Text(
+            text = "Единый стиль стекла",
+            color = TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Text(
+            text = "Скопировать цвет стекла, плотность, углы, цвета и шрифты сразу на Расписание и Напоминания.",
+            color = TextMuted,
+            fontSize = 11.sp,
+            lineHeight = 16.sp
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(SurfaceElevated)
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
+                .clickable(onClick = onSyncGlassStyle)
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Применить стиль ко всем стеклянным",
+                color = TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 
@@ -3070,6 +3642,82 @@ private fun StyleTab(
                 value = config.glowIntensity,
                 range = 0f..0.9f,
                 onValueChange = { onUpdate(config.copy(glowIntensity = it)) }
+            )
+        }
+    }
+
+    // Дата и день недели в часах
+    MinimalSection {
+        MinimalSwitchRow(
+            title = "Дата и день недели",
+            checked = config.showDate,
+            onCheckedChange = { onUpdate(config.copy(showDate = it)) }
+        )
+
+        if (config.showDate) {
+            HorizontalDivider(color = Hairline, thickness = 1.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf("top" to "Сверху", "bottom" to "Снизу").forEach { (pos, label) ->
+                    val active = config.datePosition == pos
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (active) Color.White else SurfaceElevated)
+                            .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp))
+                            .clickable { onUpdate(config.copy(datePosition = pos)) }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) Color.Black else TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "short" to "Кратко",
+                    "full" to "Полная",
+                    "numeric" to "Цифрами"
+                ).forEach { (fmt, label) ->
+                    val active = config.dateFormat == fmt
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (active) Color.White else SurfaceElevated)
+                            .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp))
+                            .clickable { onUpdate(config.copy(dateFormat = fmt)) }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (active) Color.Black else TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            MinimalSlider(
+                label = "Размер даты",
+                valueText = "${(config.dateScale * 100).roundToInt()}%",
+                value = config.dateScale,
+                range = 0.65f..1.5f,
+                onValueChange = { onUpdate(config.copy(dateScale = it)) }
             )
         }
     }
