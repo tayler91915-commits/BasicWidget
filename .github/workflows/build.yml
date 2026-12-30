@@ -284,18 +284,85 @@ jobs:
           EOF
           fi
 
-          if [ ! -f clean_app/src/main/res/layout/reminder_widget_layout.xml ]; then
+          # Стеклянный фон для стартового и резервного отображения виджета напоминаний
+          cat << 'EOF' > clean_app/src/main/res/drawable/reminder_fallback_bg.xml
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <solid android:color="#38FFFFFF" />
+              <stroke
+                  android:width="1.2dp"
+                  android:color="#78FFFFFF" />
+              <corners android:radius="20dp" />
+          </shape>
+          EOF
+
+          if [ ! -f clean_app/src/main/res/layout/reminder_widget_layout.xml ] || ! grep -q "reminder_widget_fallback" clean_app/src/main/res/layout/reminder_widget_layout.xml; then
             cat << 'EOF' > clean_app/src/main/res/layout/reminder_widget_layout.xml
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/reminder_widget_root"
               android:layout_width="match_parent"
               android:layout_height="match_parent">
+
+              <LinearLayout
+                  android:id="@+id/reminder_widget_fallback"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:layout_margin="4dp"
+                  android:background="@drawable/reminder_fallback_bg"
+                  android:gravity="center_vertical"
+                  android:orientation="horizontal"
+                  android:paddingLeft="16dp"
+                  android:paddingTop="12dp"
+                  android:paddingRight="16dp"
+                  android:paddingBottom="12dp">
+
+                  <TextView
+                      android:id="@+id/reminder_fallback_title"
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:ellipsize="end"
+                      android:maxLines="2"
+                      android:text="Напоминаний не найдено"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="15sp"
+                      android:textStyle="bold" />
+
+                  <LinearLayout
+                      android:id="@+id/reminder_fallback_right"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginLeft="12dp"
+                      android:gravity="end"
+                      android:orientation="vertical"
+                      android:visibility="gone">
+
+                      <TextView
+                          android:id="@+id/reminder_fallback_time"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="18sp"
+                          android:textStyle="bold" />
+
+                      <TextView
+                          android:id="@+id/reminder_fallback_remaining"
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:textColor="#FFCBD5E1"
+                          android:textSize="11sp" />
+                  </LinearLayout>
+              </LinearLayout>
+
               <ImageView
                   android:id="@+id/reminder_widget_image"
                   android:layout_width="match_parent"
                   android:layout_height="match_parent"
-                  android:scaleType="fitXY" />
+                  android:scaleType="fitXY"
+                  android:visibility="gone" />
           </FrameLayout>
           EOF
+            echo "UPDATED reminder_widget_layout.xml WITH GLASS FALLBACK"
           fi
 
           # === Генерация иконки приложения (своя картинка ic_launcher_image.* или встроенная OLED-иконка) ===
