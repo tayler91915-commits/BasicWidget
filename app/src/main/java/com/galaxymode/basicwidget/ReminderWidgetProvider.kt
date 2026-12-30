@@ -47,6 +47,7 @@ class ReminderWidgetProvider : AppWidgetProvider() {
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         cancelTickAlarm(context)
+        // Будильник пуш-уведомлений оставляем активным, если есть запланированные напоминания
         try { scheduleTriggerAlarm(context) } catch (_: Throwable) {}
     }
 
@@ -122,7 +123,16 @@ class ReminderWidgetProvider : AppWidgetProvider() {
                     if (nowMs - item.triggerAtMs <= MAX_STALE_NOTIFY_MS) {
                         sendReminderNotification(context, item)
                     }
-                    item.copy(notified = true)
+                    if (item.repeatMode != "none") {
+                        val nextTriggerMs = ReminderWidgetRenderer.computeNextOccurrence(item, nowMs)
+                        if (nextTriggerMs != null) {
+                            item.copy(triggerAtMs = nextTriggerMs, notified = false)
+                        } else {
+                            item.copy(notified = true)
+                        }
+                    } else {
+                        item.copy(notified = true)
+                    }
                 } else {
                     item
                 }
@@ -340,9 +350,10 @@ class ReminderWidgetProvider : AppWidgetProvider() {
                         R.id.reminder_fallback_time,
                         ReminderWidgetRenderer.formatEventTime(next.triggerAtMs)
                     )
+                    val rem = ReminderWidgetRenderer.formatTimeRemaining(next.triggerAtMs, nowMs)
                     views.setTextViewText(
                         R.id.reminder_fallback_remaining,
-                        ReminderWidgetRenderer.formatTimeRemaining(next.triggerAtMs, nowMs)
+                        if (next.repeatMode != "none") "↻ $rem" else rem
                     )
                     views.setViewVisibility(R.id.reminder_fallback_right, View.VISIBLE)
                 }
