@@ -85,6 +85,8 @@ jobs:
           copy_file "." "battery_widget_layout.xml*" "clean_app/src/main/res/layout/battery_widget_layout.xml"
           copy_file "." "music_widget_info.xml*" "clean_app/src/main/res/xml/music_widget_info.xml"
           copy_file "." "music_widget_layout.xml*" "clean_app/src/main/res/layout/music_widget_layout.xml"
+          copy_file "." "weather_widget_info.xml*" "clean_app/src/main/res/xml/weather_widget_info.xml"
+          copy_file "." "weather_widget_layout.xml*" "clean_app/src/main/res/layout/weather_widget_layout.xml"
 
           copy_file "." "BgRemover.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/BgRemover.kt"
           copy_file "." "WidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WidgetRenderer.kt"
@@ -107,11 +109,15 @@ jobs:
           copy_file "." "MusicNotificationListener.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MusicNotificationListener.kt"
           copy_file "." "MusicWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MusicWidgetRenderer.kt"
           copy_file "." "MusicWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MusicWidgetProvider.kt"
+          copy_file "." "WeatherWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WeatherWidgetRenderer.kt"
+          copy_file "." "WeatherWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WeatherWidgetProvider.kt"
           copy_file "." "MainActivity.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
 
-          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "MusicWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
+          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "WeatherWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
             cat << 'EOF' > clean_app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
               <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -282,6 +288,19 @@ jobs:
                       </intent-filter>
                       <meta-data android:name="android.appwidget.provider" android:resource="@xml/music_widget_info" />
                   </receiver>
+                  <receiver
+                      android:name=".WeatherWidgetProvider"
+                      android:label="Basic Widget — Погода"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_WEATHER_TICK" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/weather_widget_info" />
+                  </receiver>
                   <service
                       android:name=".MusicNotificationListener"
                       android:label="Basic Widget — Музыка"
@@ -302,7 +321,7 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "UPDATED AndroidManifest.xml WITH 9 WIDGETS + MUSIC LISTENER"
+            echo "UPDATED AndroidManifest.xml WITH 10 WIDGETS"
           fi
 
           # === Превью-карточки для меню выбора виджетов One UI ===
@@ -872,7 +891,65 @@ jobs:
           </FrameLayout>
           EOF
 
-          # === Конфиги всех 9 виджетов с previewLayout ===
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_weather_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:gravity="center_vertical"
+                  android:orientation="vertical"
+                  android:padding="12dp">
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:gravity="center_vertical"
+                      android:orientation="horizontal">
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="+18°"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="30sp"
+                          android:textStyle="bold" />
+                      <LinearLayout
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_marginLeft="10dp"
+                          android:layout_weight="1"
+                          android:orientation="vertical">
+                          <TextView
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Москва"
+                              android:textColor="#FFFFFFFF"
+                              android:textSize="13sp"
+                              android:textStyle="bold" />
+                          <TextView
+                              android:layout_width="wrap_content"
+                              android:layout_height="wrap_content"
+                              android:text="Ясно · ощущ. +17°"
+                              android:textColor="#99CBD5E1"
+                              android:textSize="10sp" />
+                      </LinearLayout>
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="8dp"
+                      android:orientation="horizontal">
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="15:00  +19°" android:textColor="#CCCBD5E1" android:textSize="10sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="18:00  +17°" android:textColor="#CCCBD5E1" android:textSize="10sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="21:00  +14°" android:textColor="#CCCBD5E1" android:textSize="10sp" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # === Конфиги всех 10 виджетов с previewLayout ===
           if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/basic_widget_info.xml; then
             cat << 'EOF' > clean_app/src/main/res/xml/basic_widget_info.xml
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1050,6 +1127,21 @@ jobs:
           EOF
           fi
 
+          if [ ! -f clean_app/src/main/res/xml/weather_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/weather_widget_info.xml; then
+            cat << 'EOF' > clean_app/src/main/res/xml/weather_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/weather_widget_layout"
+              android:previewLayout="@layout/preview_weather_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
           # Стеклянный фон для стартового и резервного отображения виджетов
           cat << 'EOF' > clean_app/src/main/res/drawable/reminder_fallback_bg.xml
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1130,7 +1222,7 @@ jobs:
           EOF
           fi
 
-          # Разметка Чек-листа (все интерактивные слоты — FrameLayout, 100% валидно для RemoteViews)
+          # Разметка Чек-листа
           cat << 'EOF' > clean_app/src/main/res/layout/checklist_widget_layout.xml
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/checklist_widget_root"
@@ -1209,7 +1301,7 @@ jobs:
           </FrameLayout>
           EOF
 
-          # Разметка Обратного отсчёта с резервным стеклянным слоем
+          # Разметка Обратного отсчёта
           cat << 'EOF' > clean_app/src/main/res/layout/countdown_widget_layout.xml
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/countdown_widget_root"
@@ -1264,7 +1356,7 @@ jobs:
           </FrameLayout>
           EOF
 
-          # Разметка Календаря с кликабельными стрелками ‹ / ›, сбросом на текущий месяц и резервным слоем
+          # Разметка Календаря
           cat << 'EOF' > clean_app/src/main/res/layout/calendar_widget_layout.xml
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/calendar_widget_root"
@@ -1393,7 +1485,7 @@ jobs:
           </FrameLayout>
           EOF
 
-          # Разметка Музыкального мини-плеера (веса 0.36 / 0.64 и 1 : 1.15 : 1 совпадают с MusicWidgetRenderer)
+          # Разметка Музыкального мини-плеера
           cat << 'EOF' > clean_app/src/main/res/layout/music_widget_layout.xml
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/music_widget_root"
@@ -1498,7 +1590,52 @@ jobs:
           </FrameLayout>
           EOF
 
-          # === Генерация иконки приложения (своя картинка ic_launcher_image.* или встроенная OLED-иконка) ===
+          # Разметка виджета Погоды
+          cat << 'EOF' > clean_app/src/main/res/layout/weather_widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/weather_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+
+              <LinearLayout
+                  android:id="@+id/weather_widget_fallback"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:layout_margin="4dp"
+                  android:background="@drawable/reminder_fallback_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="14dp">
+
+                  <TextView
+                      android:id="@+id/weather_fallback_title"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Погода"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="16sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/weather_fallback_sub"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="Нажмите для обновления"
+                      android:textColor="#CCCBD5E1"
+                      android:textSize="11sp" />
+              </LinearLayout>
+
+              <ImageView
+                  android:id="@+id/weather_widget_image"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY"
+                  android:visibility="gone" />
+          </FrameLayout>
+          EOF
+
+          # === Генерация иконки приложения ===
           ICON=$(find . \( -path "./.git" -o -path "./clean_app" \) -prune -o -type f \( -iname "ic_launcher_image.png" -o -iname "ic_launcher_image.jpg" -o -iname "ic_launcher_image.jpeg" -o -iname "ic_launcher_image.webp" \) -print | head -n 1)
           if [ -n "$ICON" ] && [ "$(wc -c < "$ICON")" -gt 500 ]; then
             EXT_LOWER=$(echo "${ICON##*.}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
