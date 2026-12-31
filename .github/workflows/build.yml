@@ -87,6 +87,10 @@ jobs:
           copy_file "." "music_widget_layout.xml*" "clean_app/src/main/res/layout/music_widget_layout.xml"
           copy_file "." "weather_widget_info.xml*" "clean_app/src/main/res/xml/weather_widget_info.xml"
           copy_file "." "weather_widget_layout.xml*" "clean_app/src/main/res/layout/weather_widget_layout.xml"
+          copy_file "." "habits_widget_info.xml*" "clean_app/src/main/res/xml/habits_widget_info.xml"
+          copy_file "." "habits_widget_layout.xml*" "clean_app/src/main/res/layout/habits_widget_layout.xml"
+          copy_file "." "steps_water_widget_info.xml*" "clean_app/src/main/res/xml/steps_water_widget_info.xml"
+          copy_file "." "steps_water_widget_layout.xml*" "clean_app/src/main/res/layout/steps_water_widget_layout.xml"
 
           copy_file "." "BgRemover.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/BgRemover.kt"
           copy_file "." "WidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WidgetRenderer.kt"
@@ -111,13 +115,18 @@ jobs:
           copy_file "." "MusicWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MusicWidgetProvider.kt"
           copy_file "." "WeatherWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WeatherWidgetRenderer.kt"
           copy_file "." "WeatherWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WeatherWidgetProvider.kt"
+          copy_file "." "HabitsWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/HabitsWidgetRenderer.kt"
+          copy_file "." "HabitsWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/HabitsWidgetProvider.kt"
+          copy_file "." "StepsWaterWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/StepsWaterWidgetRenderer.kt"
+          copy_file "." "StepsWaterWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/StepsWaterWidgetProvider.kt"
           copy_file "." "MainActivity.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
 
-          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "WeatherWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
+          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "StepsWaterWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
             cat << 'EOF' > clean_app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
               <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
               <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
@@ -301,6 +310,42 @@ jobs:
                       </intent-filter>
                       <meta-data android:name="android.appwidget.provider" android:resource="@xml/weather_widget_info" />
                   </receiver>
+                  <receiver
+                      android:name=".HabitsWidgetProvider"
+                      android:label="Basic Widget — Привычки"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_HABITS_TOGGLE" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_HABITS_MIDNIGHT" />
+                          <action android:name="android.intent.action.DATE_CHANGED" />
+                          <action android:name="android.intent.action.TIME_SET" />
+                          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/habits_widget_info" />
+                  </receiver>
+                  <receiver
+                      android:name=".StepsWaterWidgetProvider"
+                      android:label="Basic Widget — Шаги/Вода"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_WATER_ADD" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_WATER_SUB" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_STEPS_SYNC" />
+                          <action android:name="com.galaxymode.basicwidget.ACTION_STEPS_WATER_MIDNIGHT" />
+                          <action android:name="android.intent.action.DATE_CHANGED" />
+                          <action android:name="android.intent.action.TIME_SET" />
+                          <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/steps_water_widget_info" />
+                  </receiver>
                   <service
                       android:name=".MusicNotificationListener"
                       android:label="Basic Widget — Музыка"
@@ -321,7 +366,7 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "UPDATED AndroidManifest.xml WITH 10 WIDGETS"
+            echo "UPDATED AndroidManifest.xml WITH 12 WIDGETS"
           fi
 
           # === Превью-карточки для меню выбора виджетов One UI ===
@@ -949,7 +994,133 @@ jobs:
           </FrameLayout>
           EOF
 
-          # === Конфиги всех 10 виджетов с previewLayout ===
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_habits_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:orientation="vertical"
+                  android:padding="14dp">
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:paddingBottom="6dp">
+                      <TextView
+                          android:layout_width="0dp"
+                          android:layout_height="wrap_content"
+                          android:layout_weight="1"
+                          android:text="Привычки"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="14sp"
+                          android:textStyle="bold" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:text="2/3"
+                          android:textColor="#FF34D399"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:paddingTop="3dp"
+                      android:paddingBottom="3dp">
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="✓  Зарядка" android:textColor="#FFFFFFFF" android:textSize="12sp" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12 дн." android:textColor="#FFFBBF24" android:textSize="11sp" android:textStyle="bold" />
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:paddingTop="3dp"
+                      android:paddingBottom="3dp">
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="✓  Чтение" android:textColor="#FFFFFFFF" android:textSize="12sp" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5 дн." android:textColor="#FFFBBF24" android:textSize="11sp" android:textStyle="bold" />
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="horizontal"
+                      android:paddingTop="3dp"
+                      android:paddingBottom="3dp">
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="○  Вода 2 л" android:textColor="#CCCBD5E1" android:textSize="12sp" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#73FFFFFF" android:textSize="11sp" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_steps_water_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:gravity="center"
+                  android:orientation="horizontal"
+                  android:padding="12dp">
+                  <LinearLayout
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:gravity="center"
+                      android:orientation="vertical">
+                      <TextView
+                          android:layout_width="46dp"
+                          android:layout_height="46dp"
+                          android:background="@drawable/preview_ring_green"
+                          android:gravity="center"
+                          android:text="6.4k"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="5dp"
+                          android:text="Шаги"
+                          android:textColor="#CCCBD5E1"
+                          android:textSize="11sp" />
+                  </LinearLayout>
+                  <LinearLayout
+                      android:layout_width="0dp"
+                      android:layout_height="wrap_content"
+                      android:layout_weight="1"
+                      android:gravity="center"
+                      android:orientation="vertical">
+                      <TextView
+                          android:layout_width="46dp"
+                          android:layout_height="46dp"
+                          android:background="@drawable/preview_ring_blue"
+                          android:gravity="center"
+                          android:text="1.5л"
+                          android:textColor="#FFFFFFFF"
+                          android:textSize="12sp"
+                          android:textStyle="bold" />
+                      <TextView
+                          android:layout_width="wrap_content"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="5dp"
+                          android:text="+250 мл"
+                          android:textColor="#FF38BDF8"
+                          android:textSize="11sp"
+                          android:textStyle="bold" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # === Конфиги всех 12 виджетов с previewLayout ===
           if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/basic_widget_info.xml; then
             cat << 'EOF' > clean_app/src/main/res/xml/basic_widget_info.xml
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1137,6 +1308,36 @@ jobs:
               android:updatePeriodMillis="1800000"
               android:initialLayout="@layout/weather_widget_layout"
               android:previewLayout="@layout/preview_weather_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
+          if [ ! -f clean_app/src/main/res/xml/habits_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/habits_widget_info.xml; then
+            cat << 'EOF' > clean_app/src/main/res/xml/habits_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="3"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/habits_widget_layout"
+              android:previewLayout="@layout/preview_habits_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
+          if [ ! -f clean_app/src/main/res/xml/steps_water_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/steps_water_widget_info.xml; then
+            cat << 'EOF' > clean_app/src/main/res/xml/steps_water_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/steps_water_widget_layout"
+              android:previewLayout="@layout/preview_steps_water_layout"
               android:resizeMode="horizontal|vertical"
               android:widgetCategory="home_screen" />
           EOF
@@ -1632,6 +1833,174 @@ jobs:
                   android:layout_height="match_parent"
                   android:scaleType="fitXY"
                   android:visibility="gone" />
+          </FrameLayout>
+          EOF
+
+          # Разметка виджета Привычек (шапка 34dp + 6 интерактивных строк)
+          cat << 'EOF' > clean_app/src/main/res/layout/habits_widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/habits_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+
+              <LinearLayout
+                  android:id="@+id/habits_widget_fallback"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:layout_margin="4dp"
+                  android:background="@drawable/reminder_fallback_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="14dp">
+
+                  <TextView
+                      android:id="@+id/habits_fallback_title"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Привычки"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="16sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/habits_fallback_sub"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="Нажмите, чтобы добавить"
+                      android:textColor="#CCCBD5E1"
+                      android:textSize="12sp" />
+              </LinearLayout>
+
+              <ImageView
+                  android:id="@+id/habits_widget_image"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY"
+                  android:visibility="gone" />
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical"
+                  android:padding="4dp">
+
+                  <FrameLayout
+                      android:id="@+id/habits_header_hit"
+                      android:layout_width="match_parent"
+                      android:layout_height="34dp"
+                      android:background="@android:color/transparent" />
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:orientation="vertical"
+                      android:paddingBottom="6dp">
+
+                      <FrameLayout android:id="@+id/habits_slot_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/habits_slot_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/habits_slot_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/habits_slot_3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/habits_slot_4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/habits_slot_5" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # Разметка виджета Шаги и Вода (нижняя панель 36dp с точными весами 0.42 / 0.58 для кнопок воды)
+          cat << 'EOF' > clean_app/src/main/res/layout/steps_water_widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/steps_water_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
+
+              <LinearLayout
+                  android:id="@+id/steps_water_widget_fallback"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:layout_margin="4dp"
+                  android:background="@drawable/reminder_fallback_bg"
+                  android:gravity="center"
+                  android:orientation="vertical"
+                  android:padding="14dp">
+
+                  <TextView
+                      android:id="@+id/steps_water_fallback_title"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="Шаги и Вода"
+                      android:textColor="#FFFFFFFF"
+                      android:textSize="15sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/steps_water_fallback_sub"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="Нажмите для настройки"
+                      android:textColor="#CCCBD5E1"
+                      android:textSize="11sp" />
+              </LinearLayout>
+
+              <ImageView
+                  android:id="@+id/steps_water_widget_image"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:scaleType="fitXY"
+                  android:visibility="gone" />
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:orientation="vertical"
+                  android:padding="4dp">
+
+                  <FrameLayout
+                      android:id="@+id/steps_water_top_hit"
+                      android:layout_width="match_parent"
+                      android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:background="@android:color/transparent" />
+
+                  <LinearLayout
+                      android:id="@+id/steps_water_controls_bar"
+                      android:layout_width="match_parent"
+                      android:layout_height="36dp"
+                      android:orientation="horizontal">
+
+                      <FrameLayout
+                          android:id="@+id/steps_water_steps_sync_hit"
+                          android:layout_width="0dp"
+                          android:layout_height="match_parent"
+                          android:layout_weight="1"
+                          android:background="@android:color/transparent" />
+
+                      <LinearLayout
+                          android:id="@+id/steps_water_water_controls"
+                          android:layout_width="0dp"
+                          android:layout_height="match_parent"
+                          android:layout_weight="1"
+                          android:orientation="horizontal">
+
+                          <FrameLayout
+                              android:id="@+id/steps_water_minus_hit"
+                              android:layout_width="0dp"
+                              android:layout_height="match_parent"
+                              android:layout_weight="0.42"
+                              android:background="@android:color/transparent" />
+
+                          <FrameLayout
+                              android:id="@+id/steps_water_plus_hit"
+                              android:layout_width="0dp"
+                              android:layout_height="match_parent"
+                              android:layout_weight="0.58"
+                              android:background="@android:color/transparent" />
+                      </LinearLayout>
+                  </LinearLayout>
+              </LinearLayout>
           </FrameLayout>
           EOF
 
