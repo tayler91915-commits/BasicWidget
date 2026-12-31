@@ -615,7 +615,8 @@ fun BasicWidgetApp(
             )
             1 -> MediaWidgetSection(
                 modifier = Modifier.weight(1f),
-                reloadVersion = reloadVersion
+                reloadVersion = reloadVersion,
+                initialWidgetId = if (initialSection == 1) initialWidgetId else AppWidgetManager.INVALID_APPWIDGET_ID
             )
             2 -> ScheduleWidgetSection(
                 modifier = Modifier.weight(1f),
@@ -1093,23 +1094,39 @@ private fun ClockWidgetSection(
 @Composable
 private fun MediaWidgetSection(
     modifier: Modifier = Modifier,
-    reloadVersion: Int
+    reloadVersion: Int,
+    initialWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-    var mediaConfig by remember { mutableStateOf(MediaWidgetRenderer.loadConfig(context)) }
+    val placedIds = remember(reloadVersion) { MediaWidgetRenderer.getPlacedWidgetIds(context) }
+    var activeWidgetId by rememberSaveable {
+        mutableIntStateOf(
+            when {
+                initialWidgetId > 0 && initialWidgetId in placedIds -> initialWidgetId
+                placedIds.isNotEmpty() -> placedIds.first()
+                else -> MediaWidgetRenderer.DEFAULT_WIDGET_ID
+            }
+        )
+    }
+
+    LaunchedEffect(placedIds) {
+        if (placedIds.isEmpty()) {
+            activeWidgetId = MediaWidgetRenderer.DEFAULT_WIDGET_ID
+        } else if (activeWidgetId !in placedIds) {
+            activeWidgetId = placedIds.first()
+        }
+    }
+
+    var mediaConfig by remember(activeWidgetId, reloadVersion) {
+        mutableStateOf(MediaWidgetRenderer.loadConfig(context, activeWidgetId))
+    }
     var isProcessing by remember { mutableStateOf(false) }
     var processProgress by remember { mutableFloatStateOf(-1f) }
     var processStatusText by remember { mutableStateOf("") }
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    LaunchedEffect(reloadVersion) {
-        if (reloadVersion > 0) {
-            mediaConfig = MediaWidgetRenderer.loadConfig(context)
-        }
-    }
 
     val frameCache = remember {
         object : LruCache<Int, Bitmap>(16 * 1024) {
@@ -1121,11 +1138,12 @@ private fun MediaWidgetSection(
         onDispose { frameCache.evictAll() }
     }
 
-    LaunchedEffect(mediaConfig.mediaVersion) {
+    LaunchedEffect(activeWidgetId, mediaConfig.mediaVersion) {
         frameCache.evictAll()
     }
 
     LaunchedEffect(
+        activeWidgetId,
         mediaConfig.mediaType,
         mediaConfig.mediaVersion,
         mediaConfig.frameCount,
@@ -1137,15 +1155,15 @@ private fun MediaWidgetSection(
             when (mediaConfig.mediaType) {
                 "photo" -> {
                     if (mediaConfig.removePhotoBg) {
-                        MediaWidgetRenderer.loadPhotoCutoutBitmap(context)
-                            ?: MediaWidgetRenderer.loadPhotoBitmap(context)
+                        MediaWidgetRenderer.loadPhotoCutoutBitmap(context, activeWidgetId)
+                            ?: MediaWidgetRenderer.loadPhotoBitmap(context, activeWidgetId)
                     } else {
-                        MediaWidgetRenderer.loadPhotoBitmap(context)
+                        MediaWidgetRenderer.loadPhotoBitmap(context, activeWidgetId)
                     }
                 }
                 "video" -> {
-                    if (MediaWidgetRenderer.hasFrames(context, mediaConfig.frameCount)) {
-                        frameCache.get(0) ?: MediaWidgetRenderer.loadFrameBitmap(context, 0)?.also {
+                    if (MediaWidgetRenderer.hasFrames(context, mediaConfig.frameCount, activeWidgetId)) {
+                        frameCache.get(0) ?: MediaWidgetRenderer.loadFrameBitmap(context, 0, activeWidgetId)?.also {
                             frameCache.put(0, it)
                         }
                     } else null
@@ -1157,6 +1175,7 @@ private fun MediaWidgetSection(
 
     val currentSpeed by rememberUpdatedState(mediaConfig.videoSpeed)
     LaunchedEffect(
+        activeWidgetId,
         mediaConfig.mediaType,
         mediaConfig.mediaVersion,
         mediaConfig.frameCount,
@@ -1179,7 +1198,7 @@ private fun MediaWidgetSection(
             val idx = cursor.toInt().coerceIn(0, count - 1)
 
             val bmp = frameCache.get(idx) ?: withContext(Dispatchers.IO) {
-                MediaWidgetRenderer.loadFrameBitmap(context, idx)?.also {
+                MediaWidgetRenderer.loadFrameBitmap(context, idx, activeWidgetId)?.also {
                     frameCache.put(idx, it)
                 }
             }
@@ -1200,7 +1219,7 @@ private fun MediaWidgetSection(
                 removePhotoBg = false,
                 cropMode = "fill"
             )
-            MediaWidgetRenderer.saveConfig(context, restored)
+            MediaWidgetRenderer.saveConfig(context, restored, activeWidgetId)
             mediaConfig = restored
             Toast.makeText(context, "Фон возвращён", Toast.LENGTH_SHORT).show()
             return
@@ -1208,14 +1227,14 @@ private fun MediaWidgetSection(
 
         scope.launch {
             val alreadyCut = withContext(Dispatchers.IO) {
-                MediaWidgetRenderer.hasPhotoCutout(context)
+                MediaWidgetRenderer.hasPhotoCutout(context, activeWidgetId)
             }
             if (alreadyCut) {
                 val updated = mediaConfig.copy(
                     removePhotoBg = true,
                     cropMode = "fit"
                 )
-                MediaWidgetRenderer.saveConfig(context, updated)
+                MediaWidgetRenderer.saveConfig(context, updated, activeWidgetId)
                 mediaConfig = updated
                 Toast.makeText(context, "Фон убран — остался главный объект", Toast.LENGTH_SHORT).show()
                 return@launch
@@ -1226,7 +1245,7 @@ private fun MediaWidgetSection(
             isProcessing = true
 
             val original = withContext(Dispatchers.IO) {
-                MediaWidgetRenderer.loadPhotoBitmap(context)
+                MediaWidgetRenderer.loadPhotoBitmap(context, activeWidgetId)
             }
             val rawCutout = if (original != null) {
                 BgRemover.removeBackground(original)
@@ -1237,7 +1256,7 @@ private fun MediaWidgetSection(
                 if (rawCutout != null) {
                     val trimmed = MediaWidgetRenderer.trimTransparentBounds(rawCutout)
                     val ok = if (trimmed != null) {
-                        val saved = MediaWidgetRenderer.savePhotoCutout(context, trimmed)
+                        val saved = MediaWidgetRenderer.savePhotoCutout(context, trimmed, activeWidgetId)
                         if (trimmed !== rawCutout) trimmed.recycle()
                         saved
                     } else {
@@ -1257,7 +1276,7 @@ private fun MediaWidgetSection(
                     cropMode = "fit",
                     mediaVersion = System.currentTimeMillis()
                 )
-                MediaWidgetRenderer.saveConfig(context, updated)
+                MediaWidgetRenderer.saveConfig(context, updated, activeWidgetId)
                 mediaConfig = updated
                 Toast.makeText(context, "Фон убран — остался главный объект", Toast.LENGTH_SHORT).show()
             } else {
@@ -1274,7 +1293,7 @@ private fun MediaWidgetSection(
                 processProgress = -1f
                 isProcessing = true
                 val ok = withContext(Dispatchers.IO) {
-                    MediaWidgetRenderer.savePhotoFromUri(context, it)
+                    MediaWidgetRenderer.savePhotoFromUri(context, it, activeWidgetId)
                 }
                 if (ok) {
                     val updated = mediaConfig.copy(
@@ -1286,7 +1305,7 @@ private fun MediaWidgetSection(
                         videoDurationMs = 0L,
                         mediaVersion = System.currentTimeMillis()
                     )
-                    MediaWidgetRenderer.saveConfig(context, updated)
+                    MediaWidgetRenderer.saveConfig(context, updated, activeWidgetId)
                     mediaConfig = updated
                     Toast.makeText(context, "Фото загружено", Toast.LENGTH_SHORT).show()
                 } else {
@@ -1308,6 +1327,7 @@ private fun MediaWidgetSection(
                     MediaWidgetRenderer.extractVideoFrames(
                         context = context,
                         uri = it,
+                        widgetId = activeWidgetId,
                         onProgress = { p, saved, total ->
                             val now = SystemClock.elapsedRealtime()
                             if (now - lastUiUpdateMs >= 60L || saved == total) {
@@ -1330,7 +1350,7 @@ private fun MediaWidgetSection(
                         videoDurationMs = result.durationMs,
                         mediaVersion = System.currentTimeMillis()
                     )
-                    MediaWidgetRenderer.saveConfig(context, updated)
+                    MediaWidgetRenderer.saveConfig(context, updated, activeWidgetId)
                     mediaConfig = updated
                     Toast.makeText(context, "Видео готово (${result.frameCount} кадров, 30 FPS)", Toast.LENGTH_SHORT).show()
                 } else {
@@ -1440,6 +1460,25 @@ private fun MediaWidgetSection(
                     }
                 }
             }
+        }
+
+        if (placedIds.size > 1) {
+            Spacer(Modifier.height(8.dp))
+            MultiWidgetInstanceBar(
+                placedIds = placedIds,
+                selectedId = activeWidgetId,
+                labelForId = { idx, id ->
+                    val cfg = MediaWidgetRenderer.loadConfig(context, id)
+                    val tag = when {
+                        cfg.mediaType == "video" -> "Видео"
+                        cfg.mediaType == "photo" && cfg.removePhotoBg -> "Объект"
+                        cfg.mediaType == "photo" -> "Фото"
+                        else -> "Пусто"
+                    }
+                    "${idx + 1}. $tag"
+                },
+                onSelect = { if (!isProcessing) activeWidgetId = it }
+            )
         }
 
         Spacer(Modifier.height(10.dp))
@@ -1646,8 +1685,7 @@ private fun MediaWidgetSection(
                             .background(DangerTint.copy(alpha = 0.1f))
                             .border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
                             .clickable {
-                                MediaWidgetService.stop(context)
-                                MediaWidgetRenderer.clearAllMedia(context)
+                                MediaWidgetRenderer.clearAllMedia(context, activeWidgetId)
                                 frameCache.evictAll()
                                 val cleared = mediaConfig.copy(
                                     mediaType = "none",
@@ -1657,10 +1695,14 @@ private fun MediaWidgetSection(
                                     videoDurationMs = 0L,
                                     mediaVersion = System.currentTimeMillis()
                                 )
-                                MediaWidgetRenderer.saveConfig(context, cleared)
+                                MediaWidgetRenderer.saveConfig(context, cleared, activeWidgetId)
                                 mediaConfig = cleared
                                 currentBitmap = null
-                                MediaWidgetProvider.updateAll(context)
+                                if (activeWidgetId <= 0) {
+                                    MediaWidgetProvider.updateAll(context)
+                                } else {
+                                    MediaWidgetProvider.updateWidgetById(context, activeWidgetId)
+                                }
                                 Toast.makeText(context, "Медиа удалено", Toast.LENGTH_SHORT).show()
                             }
                             .padding(vertical = 10.dp),
@@ -1685,7 +1727,7 @@ private fun MediaWidgetSection(
                     .padding(14.dp)
             ) {
                 Text(
-                    text = "Отдельный виджет «Basic Widget — Фото/Видео» работает одновременно и независимо от остальных виджетов.",
+                    text = "Можно поставить сразу несколько разных виджетов «Фото/Видео» на рабочий стол — у каждого своё фото, вырезанный объект или видео 30 FPS.",
                     color = TextMuted,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
@@ -1702,8 +1744,12 @@ private fun MediaWidgetSection(
         ) {
             Button(
                 onClick = {
-                    MediaWidgetRenderer.saveConfig(context, mediaConfig)
-                    MediaWidgetProvider.updateAll(context)
+                    MediaWidgetRenderer.saveConfig(context, mediaConfig, activeWidgetId)
+                    if (activeWidgetId <= 0) {
+                        MediaWidgetProvider.updateAll(context)
+                    } else {
+                        MediaWidgetProvider.updateWidgetById(context, activeWidgetId)
+                    }
                     val hasPlaced = MediaWidgetProvider.hasActiveWidgets(context)
                     val msg = when {
                         !hasPlaced ->
