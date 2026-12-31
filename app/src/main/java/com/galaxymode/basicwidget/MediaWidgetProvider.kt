@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
 import android.widget.RemoteViews
 import kotlin.math.roundToInt
@@ -21,7 +22,7 @@ class MediaWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         for (id in ids) updateWidget(context, manager, id)
-        syncPlaybackService(context)
+        MediaWidgetService.sync(context)
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -32,12 +33,18 @@ class MediaWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, manager, id, newOptions)
         updateWidget(context, manager, id)
-        syncPlaybackService(context)
+        MediaWidgetService.sync(context)
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
-        syncPlaybackService(context)
+        for (id in appWidgetIds) {
+            try {
+                MediaWidgetRenderer.deleteConfigAndMedia(context, id)
+            } catch (_: Throwable) {
+            }
+        }
+        MediaWidgetService.sync(context)
     }
 
     override fun onDisabled(context: Context) {
@@ -55,63 +62,66 @@ class MediaWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val REQUEST_CODE_OPEN_MEDIA = 4203
-        private const val MAX_PHOTO_PIXELS = 120_000f      // ~480 КБ — безопасно для Binder и One UI
-        private const val FALLBACK_PHOTO_PIXELS = 45_000f  // ~180 КБ — резервный рендер
+        private const val REQUEST_CODE_OPEN_MEDIA_BASE = 49_000
+        private const val MAX_PHOTO_PIXELS = 150_000f
+        private const val FALLBACK_MEDIA_PIXELS = 65_000f
 
         fun hasActiveWidgets(context: Context): Boolean {
-            val manager = AppWidgetManager.getInstance(context)
-            return manager.getAppWidgetIds(
-                ComponentName(context, MediaWidgetProvider::class.java)
-            ).isNotEmpty()
+            return try {
+                val manager = AppWidgetManager.getInstance(context)
+                manager.getAppWidgetIds(
+                    ComponentName(context, MediaWidgetProvider::class.java)
+                ).isNotEmpty()
+            } catch (_: Throwable) {
+                false
+            }
         }
 
-        fun buildOpenAppPendingIntent(context: Context): PendingIntent {
+        fun buildOpenAppPendingIntent(
+            context: Context,
+            widgetId: Int = MediaWidgetRenderer.DEFAULT_WIDGET_ID
+        ): PendingIntent {
             val openIntent = Intent(context, MainActivity::class.java).apply {
+                data = Uri.parse("basicwidget://open/media/$widgetId")
                 putExtra("open_section", "media")
+                if (widgetId > 0) {
+                    putExtra("widget_id", widgetId)
+                }
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }
+            val reqCode = REQUEST_CODE_OPEN_MEDIA_BASE + (widgetId.coerceAtLeast(0) and 0x3FF)
             return PendingIntent.getActivity(
                 context,
-                REQUEST_CODE_OPEN_MEDIA,
+                reqCode,
                 openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
 
-        fun updateAll(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, MediaWidgetProvider::class.java))
-            if (ids.isEmpty()) {
-                MediaWidgetService.stop(context)
+        fun updateWidgetById(context: Context, widgetId: Int) {
+            if (widgetId <= 0) {
+                updateAll(context)
                 return
             }
-            val cfg = MediaWidgetRenderer.loadConfig(context)
-            if (cfg.mediaType == "video" &&
-                cfg.isPlaying &&
-                MediaWidgetService.isRunning &&
-                MediaWidgetRenderer.hasFrames(context, cfg.frameCount)
-            ) {
-                MediaWidgetService.startOrRefresh(context)
-                return
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                updateWidget(context, manager, widgetId)
+                MediaWidgetService.sync(context)
+            } catch (_: Throwable) {
             }
-            for (id in ids) updateWidget(context, manager, id)
-            syncPlaybackService(context)
         }
 
-        private fun syncPlaybackService(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, MediaWidgetProvider::class.java))
-            val cfg = MediaWidgetRenderer.loadConfig(context)
-
-            if (ids.isNotEmpty() &&
-                cfg.mediaType == "video" &&
-                cfg.isPlaying &&
-                MediaWidgetRenderer.hasFrames(context, cfg.frameCount)
-            ) {
-                MediaWidgetService.startOrRefresh(context)
-            } else {
-                MediaWidgetService.stop(context)
+        fun updateAll(context: Context) {
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                val ids = manager.getAppWidgetIds(ComponentName(context, MediaWidgetProvider::class.java))
+                if (ids.isEmpty()) {
+                    MediaWidgetService.stop(context)
+                    return
+                }
+                for (id in ids) updateWidget(context, manager, id)
+                MediaWidgetService.sync(context)
+            } catch (_: Throwable) {
             }
         }
 
@@ -123,59 +133,61 @@ class MediaWidgetProvider : AppWidgetProvider() {
                 (h * ratio).roundToInt().coerceAtLeast(120)
         }
 
-        private fun pushRenderedBitmap(
+        private fun pushBitmap(
             context: Context,
             manager: AppWidgetManager,
             id: Int,
-            widthPx: Int,
-            heightPx: Int,
-            widthDp: Int,
+            targetW: Int,
+            targetH: Int,
+            baseW: Int,
             density: Float,
             cfg: MediaWidgetConfig
         ): Boolean {
             return try {
-                val radiusScale = widthPx.toFloat() / (widthDp * density).coerceAtLeast(1f)
-                val radiusPx = cfg.cornerRadiusDp * density * radiusScale
+                val radiusScale = targetW.toFloat() / baseW.toFloat().coerceAtLeast(1f)
+                val cornerPx = cfg.cornerRadiusDp * density * radiusScale
 
-                val bitmap = when (cfg.mediaType) {
+                val source = when (cfg.mediaType) {
                     "photo" -> {
-                        val photo = if (cfg.removePhotoBg) {
-                            MediaWidgetRenderer.loadPhotoCutoutBitmap(context)
-                                ?: MediaWidgetRenderer.loadPhotoBitmap(context)
+                        if (cfg.removePhotoBg) {
+                            MediaWidgetRenderer.loadPhotoCutoutBitmap(context, id)
+                                ?: MediaWidgetRenderer.loadPhotoBitmap(context, id)
                         } else {
-                            MediaWidgetRenderer.loadPhotoBitmap(context)
-                        }
-                        if (photo != null) {
-                            val effectiveRadius = if (cfg.removePhotoBg) 0f else radiusPx
-                            val rendered = MediaWidgetRenderer.renderMediaFrame(
-                                photo, widthPx, heightPx, effectiveRadius, cfg.cropMode
-                            )
-                            photo.recycle()
-                            rendered
-                        } else {
-                            MediaWidgetRenderer.renderPlaceholder(widthPx, heightPx, radiusPx)
+                            MediaWidgetRenderer.loadPhotoBitmap(context, id)
                         }
                     }
                     "video" -> {
-                        val firstFrame = if (MediaWidgetRenderer.hasFrames(context, cfg.frameCount)) {
-                            MediaWidgetRenderer.loadFrameBitmap(context, 0)
-                        } else null
-                        if (firstFrame != null) {
-                            val rendered = MediaWidgetRenderer.renderMediaFrame(
-                                firstFrame, widthPx, heightPx, radiusPx, cfg.cropMode
-                            )
-                            firstFrame.recycle()
-                            rendered
+                        if (MediaWidgetRenderer.hasFrames(context, cfg.frameCount, id)) {
+                            MediaWidgetRenderer.loadFrameBitmap(context, 0, id)
                         } else {
-                            MediaWidgetRenderer.renderPlaceholder(widthPx, heightPx, radiusPx)
+                            null
                         }
                     }
-                    else -> MediaWidgetRenderer.renderPlaceholder(widthPx, heightPx, radiusPx)
+                    else -> null
+                }
+
+                val rendered = if (source != null && !source.isRecycled) {
+                    val isCutout = cfg.mediaType == "photo" && cfg.removePhotoBg
+                    val bmp = MediaWidgetRenderer.renderRoundedBitmap(
+                        source = source,
+                        targetW = targetW,
+                        targetH = targetH,
+                        cornerRadiusPx = cornerPx,
+                        cropMode = cfg.cropMode,
+                        transparentBg = isCutout
+                    )
+                    source.recycle()
+                    bmp
+                } else {
+                    MediaWidgetRenderer.renderPlaceholder(context, targetW, targetH, cornerPx)
                 }
 
                 val views = RemoteViews(context.packageName, R.layout.media_widget_layout)
-                views.setImageViewBitmap(R.id.media_widget_image, bitmap)
-                views.setOnClickPendingIntent(R.id.media_widget_image, buildOpenAppPendingIntent(context))
+                views.setImageViewBitmap(R.id.media_widget_image, rendered)
+                views.setOnClickPendingIntent(
+                    R.id.media_widget_image,
+                    buildOpenAppPendingIntent(context, id)
+                )
                 manager.updateAppWidget(id, views)
                 true
             } catch (_: Throwable) {
@@ -204,25 +216,24 @@ class MediaWidgetProvider : AppWidgetProvider() {
             val widthDp = when {
                 rawW > 0 -> rawW
                 fallbackW > 0 -> fallbackW
-                else -> 220
-            }.coerceAtLeast(80)
+                else -> 180
+            }.coerceAtLeast(100)
 
             val heightDp = when {
                 rawH > 0 -> rawH
                 fallbackH > 0 -> fallbackH
-                else -> 220
-            }.coerceAtLeast(80)
+                else -> 180
+            }.coerceAtLeast(100)
 
             val baseW = (widthDp * density).roundToInt().coerceAtLeast(160)
             val baseH = (heightDp * density).roundToInt().coerceAtLeast(160)
-            val cfg = MediaWidgetRenderer.loadConfig(context)
+            val cfg = MediaWidgetRenderer.loadConfig(context, id)
 
             val (w1, h1) = scaleToBudget(baseW, baseH, MAX_PHOTO_PIXELS)
-            val ok = pushRenderedBitmap(context, manager, id, w1, h1, widthDp, density, cfg)
-            if (!ok) {
-                val (w2, h2) = scaleToBudget(baseW, baseH, FALLBACK_PHOTO_PIXELS)
-                pushRenderedBitmap(context, manager, id, w2, h2, widthDp, density, cfg)
-            }
+            if (pushBitmap(context, manager, id, w1, h1, baseW, density, cfg)) return
+
+            val (w2, h2) = scaleToBudget(baseW, baseH, FALLBACK_MEDIA_PIXELS)
+            pushBitmap(context, manager, id, w2, h2, baseW, density, cfg)
         }
     }
 }
