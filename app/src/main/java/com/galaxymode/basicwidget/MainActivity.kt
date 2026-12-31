@@ -139,7 +139,8 @@ private val BACKUP_PREF_NAMES = listOf(
     "basic_music_widget",
     "basic_weather_widget",
     "basic_habits_widget",
-    "basic_steps_water_widget"
+    "basic_steps_water_widget",
+    "basic_quick_actions_widget"
 )
 
 class MainActivity : ComponentActivity() {
@@ -165,6 +166,7 @@ class MainActivity : ComponentActivity() {
             "weather" -> 9
             "habits" -> 10
             "steps_water" -> 11
+            "quick_actions" -> 12
             else -> 0
         }
         val initialWidgetId = intent?.getIntExtra(
@@ -249,12 +251,13 @@ private fun updateAllWidgetsSafe(context: Context) {
     try { WeatherWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { HabitsWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { StepsWaterWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { QuickActionsWidgetProvider.updateAll(context) } catch (_: Throwable) {}
 }
 
 private fun exportBackupJson(context: Context): String {
     val root = JSONObject()
     root.put("app", "BasicWidget")
-    root.put("version", 7)
+    root.put("version", 8)
     root.put("exportedAt", System.currentTimeMillis())
     val prefsObj = JSONObject()
     for (prefName in BACKUP_PREF_NAMES) {
@@ -329,35 +332,39 @@ private fun applyUnifiedGlassStyle(
     textItalic: Boolean,
     timeItalic: Boolean
 ) {
-    val sched = ScheduleWidgetRenderer.loadConfig(context).copy(
-        rectColor = rectColor,
-        glassAlpha = glassAlpha,
-        cornerRadiusDp = cornerRadiusDp,
-        textColor = textColor,
-        timeColor = timeColor,
-        textFontId = textFontId,
-        timeFontId = timeFontId,
-        textWeight = textWeight,
-        timeWeight = timeWeight,
-        textItalic = textItalic,
-        timeItalic = timeItalic
+    ScheduleWidgetRenderer.saveConfig(
+        context,
+        ScheduleWidgetRenderer.loadConfig(context).copy(
+            rectColor = rectColor,
+            glassAlpha = glassAlpha,
+            cornerRadiusDp = cornerRadiusDp,
+            textColor = textColor,
+            timeColor = timeColor,
+            textFontId = textFontId,
+            timeFontId = timeFontId,
+            textWeight = textWeight,
+            timeWeight = timeWeight,
+            textItalic = textItalic,
+            timeItalic = timeItalic
+        )
     )
-    ScheduleWidgetRenderer.saveConfig(context, sched)
 
-    val rem = ReminderWidgetRenderer.loadConfig(context).copy(
-        rectColor = rectColor,
-        glassAlpha = glassAlpha,
-        cornerRadiusDp = cornerRadiusDp,
-        textColor = textColor,
-        timeColor = timeColor,
-        textFontId = textFontId,
-        timeFontId = timeFontId,
-        textWeight = textWeight,
-        timeWeight = timeWeight,
-        textItalic = textItalic,
-        timeItalic = timeItalic
+    ReminderWidgetRenderer.saveConfig(
+        context,
+        ReminderWidgetRenderer.loadConfig(context).copy(
+            rectColor = rectColor,
+            glassAlpha = glassAlpha,
+            cornerRadiusDp = cornerRadiusDp,
+            textColor = textColor,
+            timeColor = timeColor,
+            textFontId = textFontId,
+            timeFontId = timeFontId,
+            textWeight = textWeight,
+            timeWeight = timeWeight,
+            textItalic = textItalic,
+            timeItalic = timeItalic
+        )
     )
-    ReminderWidgetRenderer.saveConfig(context, rem)
 
     ChecklistWidgetRenderer.applyGlassStyleToAll(
         context = context,
@@ -464,6 +471,19 @@ private fun applyUnifiedGlassStyle(
         )
     )
 
+    QuickActionsWidgetRenderer.saveConfig(
+        context,
+        QuickActionsWidgetRenderer.loadConfig(context).copy(
+            rectColor = rectColor,
+            glassAlpha = glassAlpha,
+            cornerRadiusDp = cornerRadiusDp,
+            textColor = textColor,
+            fontId = textFontId,
+            fontWeight = textWeight,
+            fontItalic = textItalic
+        )
+    )
+
     try { ScheduleWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { ReminderWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { ChecklistWidgetProvider.updateAll(context) } catch (_: Throwable) {}
@@ -474,6 +494,7 @@ private fun applyUnifiedGlassStyle(
     try { WeatherWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { HabitsWidgetProvider.updateAll(context) } catch (_: Throwable) {}
     try { StepsWaterWidgetProvider.updateAll(context) } catch (_: Throwable) {}
+    try { QuickActionsWidgetProvider.updateAll(context) } catch (_: Throwable) {}
 }
 
 @Composable
@@ -645,7 +666,8 @@ fun BasicWidgetApp(
                 8 to "Музыка",
                 9 to "Погода",
                 10 to "Привычки",
-                11 to "Шаги/Вода"
+                11 to "Шаги/Вода",
+                12 to "Команды"
             ).forEach { (sectionId, label) ->
                 val selected = activeSection == sectionId
                 val bgColor by animateColorAsState(if (selected) Color.White else Color.Transparent, label = "secBg")
@@ -696,7 +718,8 @@ fun BasicWidgetApp(
             8 -> MusicWidgetSection(Modifier.weight(1f), reloadVersion) { reloadVersion++ }
             9 -> WeatherWidgetSection(Modifier.weight(1f), reloadVersion) { reloadVersion++ }
             10 -> HabitsWidgetSection(Modifier.weight(1f), reloadVersion) { reloadVersion++ }
-            else -> StepsWaterWidgetSection(Modifier.weight(1f), reloadVersion) { reloadVersion++ }
+            11 -> StepsWaterWidgetSection(Modifier.weight(1f), reloadVersion) { reloadVersion++ }
+            else -> QuickActionsWidgetSection(Modifier.weight(1f), reloadVersion) { reloadVersion++ }
         }
     }
 
@@ -711,7 +734,7 @@ fun BasicWidgetApp(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Сохраняет все 12 виджетов: часы, стиль стекла, шрифты, расписание, напоминания, все копии чек-листа и отсчёта, календарь, заряд, музыку, погоду, привычки и цели шагов/воды.",
+                        text = "Сохраняет все 13 виджетов: часы, стиль стекла, шрифты, расписание, напоминания, все копии чек-листа и отсчёта, календарь, заряд, музыку, погоду, привычки, цели шагов/воды и быстрые команды.",
                         color = TextSecondary,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
@@ -917,59 +940,60 @@ private fun MultiWidgetInstanceBar(
     }
 }
 
-// ======================= РАЗДЕЛ 10: ПРИВЫЧКИ =======================
+// ======================= РАЗДЕЛ 12: БЫСТРЫЕ КОМАНДЫ =======================
 
 @Composable
-private fun HabitsWidgetSection(
+private fun QuickActionsWidgetSection(
     modifier: Modifier = Modifier,
     reloadVersion: Int,
     onGlobalReload: () -> Unit
 ) {
     val context = LocalContext.current
-    var config by remember { mutableStateOf(HabitsWidgetRenderer.loadConfig(context)) }
+    var config by remember { mutableStateOf(QuickActionsWidgetRenderer.loadConfig(context)) }
     var activeTab by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(reloadVersion) {
-        if (reloadVersion > 0) config = HabitsWidgetRenderer.loadConfig(context)
+        if (reloadVersion > 0) config = QuickActionsWidgetRenderer.loadConfig(context)
     }
 
     val previewBitmap = remember(config) {
-        HabitsWidgetRenderer.render(
+        QuickActionsWidgetRenderer.render(
             context = context,
             width = 900,
-            height = 580,
-            widthDp = 260f,
-            heightDp = 168f,
+            height = 380,
+            widthDp = 280f,
+            heightDp = 118f,
             cfg = config
         )
     }
 
-    fun persistAndSync(updated: HabitsWidgetConfig) {
+    fun persistAndSync(updated: QuickActionsWidgetConfig) {
         config = updated
-        HabitsWidgetRenderer.saveConfig(context, updated)
-        HabitsWidgetProvider.updateAll(context)
+        QuickActionsWidgetRenderer.saveConfig(context, updated)
+        QuickActionsWidgetProvider.updateAll(context)
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(194.dp)
+                .height(176.dp)
                 .clip(RoundedCornerShape(26.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center
         ) {
-            GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
+            if (config.showGlassBg) GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
+            else TransparencyGrid(modifier = Modifier.fillMaxSize())
             Image(
                 bitmap = previewBitmap.asImageBitmap(),
-                contentDescription = "Предпросмотр виджета привычек",
+                contentDescription = "Предпросмотр виджета быстрых команд",
                 modifier = Modifier.fillMaxSize().padding(10.dp),
                 contentScale = ContentScale.Fit
             )
         }
 
         Spacer(Modifier.height(10.dp))
-        SectionTabBar(listOf("Привычки", "Шрифт", "Стиль"), activeTab) { activeTab = it }
+        SectionTabBar(listOf("Команды", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
 
         Column(
@@ -977,7 +1001,7 @@ private fun HabitsWidgetSection(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             when (activeTab) {
-                0 -> HabitsListTab(
+                0 -> QuickActionsListTab(
                     config = config,
                     onUpdate = { config = it },
                     onPersist = { persistAndSync(it) }
@@ -986,16 +1010,16 @@ private fun HabitsWidgetSection(
                     fontId = config.fontId,
                     weight = config.fontWeight,
                     italic = config.fontItalic,
-                    sampleText = "Серия",
+                    sampleText = "Чат",
                     onSelectFont = { config = config.copy(fontId = it) },
                     onSelectWeight = { config = config.copy(fontWeight = it) },
                     onToggleItalic = { config = config.copy(fontItalic = it) }
                 )
-                2 -> HabitsStyleTab(
+                2 -> QuickActionsStyleTab(
                     config = config,
                     onUpdate = { config = it },
                     onSyncGlassStyle = {
-                        HabitsWidgetRenderer.saveConfig(context, config)
+                        QuickActionsWidgetRenderer.saveConfig(context, config)
                         applyUnifiedGlassStyle(
                             context = context,
                             rectColor = config.rectColor,
@@ -1022,10 +1046,10 @@ private fun HabitsWidgetSection(
             Button(
                 onClick = {
                     persistAndSync(config)
-                    val msg = if (HabitsWidgetProvider.hasActiveWidgets(context)) {
-                        "Виджет привычек обновлён"
+                    val msg = if (QuickActionsWidgetProvider.hasActiveWidgets(context)) {
+                        "Виджет быстрых команд обновлён"
                     } else {
-                        "Сохранено! Добавь виджет «Basic Widget — Привычки» на рабочий стол"
+                        "Сохранено! Добавь виджет «Basic Widget — Команды» на рабочий стол"
                     }
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 },
@@ -1041,72 +1065,145 @@ private fun HabitsWidgetSection(
 }
 
 @Composable
-private fun HabitsListTab(
-    config: HabitsWidgetConfig,
-    onUpdate: (HabitsWidgetConfig) -> Unit,
-    onPersist: (HabitsWidgetConfig) -> Unit
+private fun QuickActionsListTab(
+    config: QuickActionsWidgetConfig,
+    onUpdate: (QuickActionsWidgetConfig) -> Unit,
+    onPersist: (QuickActionsWidgetConfig) -> Unit
 ) {
     val context = LocalContext.current
-    var draftHabit by rememberSaveable { mutableStateOf("") }
-    val today = remember { HabitsWidgetRenderer.todayKey() }
+    var draftType by rememberSaveable { mutableStateOf("app") }
+    var draftLabel by rememberSaveable { mutableStateOf("") }
+    var draftTarget by rememberSaveable { mutableStateOf("") }
+    var draftIcon by rememberSaveable { mutableStateOf("auto") }
+    var showAppPicker by remember { mutableStateOf(false) }
+
+    val canAddMore = config.items.size < QuickActionsWidgetRenderer.MAX_ACTIONS
 
     MinimalSection {
-        Text("Заголовок виджета", color = TextSecondary, fontSize = 12.sp)
-        MinimalTextInput(config.title, "Привычки", Modifier.fillMaxWidth()) { onUpdate(config.copy(title = it)) }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Добавить команду", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("${config.items.size} / ${QuickActionsWidgetRenderer.MAX_ACTIONS}", color = TextMuted, fontSize = 12.sp)
+        }
 
-        HorizontalDivider(color = Hairline, thickness = 1.dp)
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            QuickActionsWidgetRenderer.ACTION_TYPES.forEach { (typeId, label) ->
+                val active = draftType == typeId
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (active) Color.White else SurfaceElevated)
+                        .border(1.dp, if (active) Color.White else Hairline, CircleShape)
+                        .clickable {
+                            draftType = typeId
+                            draftTarget = ""
+                            if (typeId == "app") draftIcon = "auto"
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                }
+            }
+        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            MinimalTextInput(draftHabit, "Новая привычка (напр. Спорт, Чтение)…", Modifier.weight(1f)) { draftHabit = it }
+        if (draftType == "app") {
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .fillMaxWidth()
+                    .height(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White)
-                    .clickable {
-                        val clean = draftHabit.trim()
-                        if (clean.isEmpty()) {
-                            Toast.makeText(context, "Введите название привычки", Toast.LENGTH_SHORT).show()
-                            return@clickable
-                        }
-                        if (config.items.size >= HabitsWidgetRenderer.MAX_VISIBLE_HABITS) {
-                            Toast.makeText(context, "Максимум ${HabitsWidgetRenderer.MAX_VISIBLE_HABITS} привычек на виджете", Toast.LENGTH_SHORT).show()
-                            return@clickable
-                        }
-                        val nextId = maxOf(System.currentTimeMillis(), (config.items.maxOfOrNull { it.id } ?: 0L) + 1L)
-                        onPersist(config.copy(items = config.items + HabitItem(id = nextId, name = clean)))
-                        draftHabit = ""
-                    },
-                contentAlignment = Alignment.Center
+                    .background(SurfaceElevated)
+                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                    .clickable { showAppPicker = true }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Text("+", color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = if (draftTarget.isBlank()) "Выбрать приложение со смартфона…" else "${draftLabel.ifBlank { draftTarget }} ($draftTarget)",
+                    color = if (draftTarget.isBlank()) TextMuted else TextPrimary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-        }
-
-        val doneToday = config.items.count { HabitsWidgetRenderer.isDoneToday(it, today) }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Список (${config.items.size} / ${HabitsWidgetRenderer.MAX_VISIBLE_HABITS})", color = TextSecondary, fontSize = 12.sp)
-            if (config.items.isNotEmpty()) {
-                Text("Сегодня: $doneToday/${config.items.size}", color = StatusGreen, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-
-        if (config.items.isEmpty()) {
-            Text(
-                text = "Добавьте первую привычку — её можно будет отмечать прямо с рабочего стола, а серия дней (стрик) посчитается автоматически.",
-                color = TextMuted,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
-            )
         } else {
+            val targetPlaceholder = when (draftType) {
+                "telegram" -> "@username или ссылка t.me/..."
+                "phone" -> "+7 999 000-00-00"
+                else -> "https://example.com"
+            }
+            MinimalTextInput(draftTarget, targetPlaceholder, Modifier.fillMaxWidth()) { draftTarget = it }
+        }
+
+        MinimalTextInput(draftLabel, "Подпись на виджете (напр. Мама, TG, Камера)", Modifier.fillMaxWidth()) { draftLabel = it }
+
+        Text("Иконка", color = TextSecondary, fontSize = 12.sp)
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            QuickActionsWidgetRenderer.ICON_OPTIONS.forEach { (key, label) ->
+                val active = draftIcon == key
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (active) Color.White else SurfaceElevated)
+                        .border(1.dp, if (active) Color.White else Hairline, CircleShape)
+                        .clickable { draftIcon = key }
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                ) {
+                    Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                }
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (canAddMore) Color.White else SurfaceElevated)
+                .clickable(enabled = canAddMore) {
+                    val cleanTarget = draftTarget.trim()
+                    if (cleanTarget.isEmpty()) {
+                        val msg = if (draftType == "app") "Выберите приложение" else "Заполните поле цели"
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        return@clickable
+                    }
+                    val finalLabel = draftLabel.trim().ifEmpty {
+                        when (draftType) {
+                            "telegram" -> cleanTarget.removePrefix("https://t.me/").removePrefix("@")
+                            "phone" -> "Звонок"
+                            "url" -> cleanTarget.removePrefix("https://").removePrefix("http://").substringBefore("/")
+                            else -> cleanTarget.substringAfterLast('.')
+                        }
+                    }
+                    val nextId = maxOf(System.currentTimeMillis(), (config.items.maxOfOrNull { it.id } ?: 0L) + 1L)
+                    val newItem = QuickActionItem(
+                        id = nextId,
+                        label = finalLabel,
+                        type = draftType,
+                        target = cleanTarget,
+                        iconKey = draftIcon
+                    )
+                    onPersist(config.copy(items = config.items + newItem))
+                    draftLabel = ""
+                    draftTarget = ""
+                    draftIcon = "auto"
+                }
+                .padding(vertical = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = if (canAddMore) "+  Добавить команду" else "Максимум 4 команды на виджете",
+                color = if (canAddMore) Color.Black else TextMuted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+
+    if (config.items.isNotEmpty()) {
+        MinimalSection {
+            Text("Активные команды (${config.items.size})", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 config.items.forEach { item ->
-                    val isDone = HabitsWidgetRenderer.isDoneToday(item, today)
-                    val streak = HabitsWidgetRenderer.computeStreak(item)
+                    val typeName = QuickActionsWidgetRenderer.ACTION_TYPES.firstOrNull { it.first == item.type }?.second ?: item.type
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1114,41 +1211,22 @@ private fun HabitsListTab(
                             .background(SurfaceElevated)
                             .border(1.dp, Hairline, RoundedCornerShape(13.dp))
                             .clickable {
-                                val updated = config.copy(
-                                    items = config.items.map { h ->
-                                        if (h.id == item.id) {
-                                            val next = h.completedDates.toMutableSet()
-                                            if (today in next) next.remove(today) else next.add(today)
-                                            h.copy(completedDates = next)
-                                        } else h
+                                val intent = QuickActionsWidgetProvider.buildActionIntent(context, item)
+                                if (intent != null) {
+                                    try { context.startActivity(intent) } catch (_: Throwable) {
+                                        Toast.makeText(context, "Не удалось открыть", Toast.LENGTH_SHORT).show()
                                     }
-                                )
-                                onPersist(updated)
+                                }
                             }
-                            .padding(horizontal = 11.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(if (isDone) Color(config.accentColor) else Color.Transparent)
-                                .border(1.6.dp, if (isDone) Color(config.accentColor) else TextSecondary, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isDone) Text("✓", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(item.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                text = if (streak > 0) "Серия: $streak дн." else "Ещё не отмечено",
-                                color = if (streak > 0) Color(config.streakColor) else TextMuted,
-                                fontSize = 11.sp
-                            )
+                            Text(item.label.ifBlank { typeName }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("$typeName · ${item.target}", color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-
+                        Spacer(Modifier.width(8.dp))
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
@@ -1164,7 +1242,283 @@ private fun HabitsListTab(
                 }
             }
         }
+    }
 
+    MinimalSection {
+        MinimalSwitchRow("Показывать подписи под иконками", config.showLabels) { onPersist(config.copy(showLabels = it)) }
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+        MinimalSwitchRow("Реальные иконки приложений", config.useRealAppIcons) { onPersist(config.copy(useRealAppIcons = it)) }
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+        MinimalSwitchRow("Показывать заголовок сверху", config.showHeader) { onPersist(config.copy(showHeader = it)) }
+        if (config.showHeader) {
+            MinimalTextInput(config.title, "Быстрые команды", Modifier.fillMaxWidth()) { onUpdate(config.copy(title = it)) }
+        }
+    }
+
+    if (showAppPicker) {
+        InstalledAppPickerDialog(
+            onDismiss = { showAppPicker = false },
+            onSelect = { entry ->
+                draftTarget = entry.packageName
+                if (draftLabel.isBlank()) draftLabel = entry.label
+                showAppPicker = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun InstalledAppPickerDialog(
+    onDismiss: () -> Unit,
+    onSelect: (InstalledAppEntry) -> Unit
+) {
+    val context = LocalContext.current
+    var search by remember { mutableStateOf("") }
+    var apps by remember { mutableStateOf<List<InstalledAppEntry>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.IO) { QuickActionsWidgetRenderer.loadInstalledApps(context) }
+        loading = false
+    }
+
+    val filtered = remember(apps, search) {
+        val q = search.trim().lowercase()
+        if (q.isEmpty()) apps
+        else apps.filter { it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SurfaceCard,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Выбор приложения", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                MinimalTextInput(search, "Поиск приложения…", Modifier.fillMaxWidth()) { search = it }
+                if (loading) {
+                    Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                    }
+                } else if (filtered.isEmpty()) {
+                    Text("Ничего не найдено", color = TextMuted, fontSize = 12.sp)
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        filtered.take(80).forEach { app ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(SurfaceElevated)
+                                    .border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                                    .clickable { onSelect(app) }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp)
+                            ) {
+                                Text(app.label, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(app.packageName, color = TextMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Закрыть", color = TextSecondary) }
+        }
+    )
+}
+
+@Composable
+private fun QuickActionsStyleTab(
+    config: QuickActionsWidgetConfig,
+    onUpdate: (QuickActionsWidgetConfig) -> Unit,
+    onSyncGlassStyle: () -> Unit
+) {
+    MinimalSection {
+        MinimalSwitchRow("Подложка из стекла", config.showGlassBg) { onUpdate(config.copy(showGlassBg = it)) }
+        if (config.showGlassBg) {
+            HorizontalDivider(color = Hairline, thickness = 1.dp)
+            ColorSwatchRow("Цвет стекла", GlassPalette, config.rectColor) { onUpdate(config.copy(rectColor = it)) }
+            MinimalSlider("Плотность стекла", "${(config.glassAlpha * 100).roundToInt()}%", config.glassAlpha, 0.06f..0.80f) { onUpdate(config.copy(glassAlpha = it)) }
+            MinimalSlider("Скругление углов", "${config.cornerRadiusDp.roundToInt()} dp", config.cornerRadiusDp, 4f..36f) { onUpdate(config.copy(cornerRadiusDp = it)) }
+        }
+    }
+    MinimalSection {
+        ColorSwatchRow("Цвет иконок и подписей", TextPalette, config.textColor) { onUpdate(config.copy(textColor = it)) }
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+        ColorSwatchRow("Цвет плиток под иконками", AccentPalette, config.accentColor) { onUpdate(config.copy(accentColor = it)) }
+    }
+    if (config.showGlassBg) UnifiedGlassStyleCard(onSyncGlassStyle)
+}
+
+// ======================= РАЗДЕЛ 10: ПРИВЫЧКИ =======================
+
+@Composable
+private fun HabitsWidgetSection(
+    modifier: Modifier = Modifier,
+    reloadVersion: Int,
+    onGlobalReload: () -> Unit
+) {
+    val context = LocalContext.current
+    var config by remember { mutableStateOf(HabitsWidgetRenderer.loadConfig(context)) }
+    var activeTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(reloadVersion) {
+        if (reloadVersion > 0) config = HabitsWidgetRenderer.loadConfig(context)
+    }
+
+    val previewBitmap = remember(config) {
+        HabitsWidgetRenderer.render(context, 900, 580, 260f, 168f, config)
+    }
+
+    fun persistAndSync(updated: HabitsWidgetConfig) {
+        config = updated
+        HabitsWidgetRenderer.saveConfig(context, updated)
+        HabitsWidgetProvider.updateAll(context)
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(194.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
+            Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета привычек", modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
+        }
+
+        Spacer(Modifier.height(10.dp))
+        SectionTabBar(listOf("Привычки", "Шрифт", "Стиль"), activeTab) { activeTab = it }
+        Spacer(Modifier.height(12.dp))
+
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (activeTab) {
+                0 -> HabitsListTab(config, { config = it }, { persistAndSync(it) })
+                1 -> SingleCyrillicFontTab(
+                    config.fontId, config.fontWeight, config.fontItalic, "Серия",
+                    { config = config.copy(fontId = it) },
+                    { config = config.copy(fontWeight = it) },
+                    { config = config.copy(fontItalic = it) }
+                )
+                2 -> HabitsStyleTab(config, { config = it }) {
+                    HabitsWidgetRenderer.saveConfig(context, config)
+                    applyUnifiedGlassStyle(
+                        context, config.rectColor, config.glassAlpha, config.cornerRadiusDp,
+                        config.textColor, AndroidColor.parseColor("#CBD5E1"),
+                        config.fontId, config.fontId, config.fontWeight, "bold", config.fontItalic, config.fontItalic
+                    )
+                    onGlobalReload()
+                    Toast.makeText(context, "Единый стиль применён ко всем стеклянным виджетам", Toast.LENGTH_SHORT).show()
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
+            Button(
+                onClick = {
+                    persistAndSync(config)
+                    val msg = if (HabitsWidgetProvider.hasActiveWidgets(context)) "Виджет привычек обновлён" else "Сохранено! Добавь виджет «Basic Widget — Привычки» на рабочий стол"
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                },
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+            ) {
+                Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HabitsListTab(config: HabitsWidgetConfig, onUpdate: (HabitsWidgetConfig) -> Unit, onPersist: (HabitsWidgetConfig) -> Unit) {
+    val context = LocalContext.current
+    var draftHabit by rememberSaveable { mutableStateOf("") }
+    val today = remember { HabitsWidgetRenderer.todayKey() }
+
+    MinimalSection {
+        Text("Заголовок виджета", color = TextSecondary, fontSize = 12.sp)
+        MinimalTextInput(config.title, "Привычки", Modifier.fillMaxWidth()) { onUpdate(config.copy(title = it)) }
+        HorizontalDivider(color = Hairline, thickness = 1.dp)
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            MinimalTextInput(draftHabit, "Новая привычка (напр. Спорт, Чтение)…", Modifier.weight(1f)) { draftHabit = it }
+            Box(
+                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
+                    .clickable {
+                        val clean = draftHabit.trim()
+                        if (clean.isEmpty()) { Toast.makeText(context, "Введите название привычки", Toast.LENGTH_SHORT).show(); return@clickable }
+                        if (config.items.size >= HabitsWidgetRenderer.MAX_VISIBLE_HABITS) {
+                            Toast.makeText(context, "Максимум ${HabitsWidgetRenderer.MAX_VISIBLE_HABITS} привычек на виджете", Toast.LENGTH_SHORT).show()
+                            return@clickable
+                        }
+                        val nextId = maxOf(System.currentTimeMillis(), (config.items.maxOfOrNull { it.id } ?: 0L) + 1L)
+                        onPersist(config.copy(items = config.items + HabitItem(id = nextId, name = clean)))
+                        draftHabit = ""
+                    },
+                contentAlignment = Alignment.Center
+            ) { Text("+", color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
+        }
+
+        val doneToday = config.items.count { HabitsWidgetRenderer.isDoneToday(it, today) }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Список (${config.items.size} / ${HabitsWidgetRenderer.MAX_VISIBLE_HABITS})", color = TextSecondary, fontSize = 12.sp)
+            if (config.items.isNotEmpty()) Text("Сегодня: $doneToday/${config.items.size}", color = StatusGreen, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+        }
+
+        if (config.items.isEmpty()) {
+            Text("Добавьте первую привычку — её можно будет отмечать прямо с рабочего стола, а серия дней (стрик) посчитается автоматически.", color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                config.items.forEach { item ->
+                    val isDone = HabitsWidgetRenderer.isDoneToday(item, today)
+                    val streak = HabitsWidgetRenderer.computeStreak(item)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(13.dp))
+                            .clickable {
+                                val updated = config.copy(
+                                    items = config.items.map { h ->
+                                        if (h.id == item.id) {
+                                            val next = h.completedDates.toMutableSet()
+                                            if (today in next) next.remove(today) else next.add(today)
+                                            h.copy(completedDates = next)
+                                        } else h
+                                    }
+                                )
+                                onPersist(updated)
+                            }.padding(horizontal = 11.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier.size(22.dp).clip(CircleShape)
+                                .background(if (isDone) Color(config.accentColor) else Color.Transparent)
+                                .border(1.6.dp, if (isDone) Color(config.accentColor) else TextSecondary, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) { if (isDone) Text("✓", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(if (streak > 0) "Серия: $streak дн." else "Ещё не отмечено", color = if (streak > 0) Color(config.streakColor) else TextMuted, fontSize = 11.sp)
+                        }
+
+                        Box(
+                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(9.dp))
+                                .clickable { onPersist(config.copy(items = config.items.filterNot { it.id == item.id })) },
+                            contentAlignment = Alignment.Center
+                        ) { Text("×", color = TextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+                    }
+                }
+            }
+        }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
         MinimalSwitchRow("7 точек прогресса за неделю", config.showWeekDots) { onPersist(config.copy(showWeekDots = it)) }
         MinimalSwitchRow("Тонкие разделители строк", config.showDividers) { onPersist(config.copy(showDividers = it)) }
@@ -1172,17 +1526,12 @@ private fun HabitsListTab(
 }
 
 @Composable
-private fun HabitsStyleTab(
-    config: HabitsWidgetConfig,
-    onUpdate: (HabitsWidgetConfig) -> Unit,
-    onSyncGlassStyle: () -> Unit
-) {
+private fun HabitsStyleTab(config: HabitsWidgetConfig, onUpdate: (HabitsWidgetConfig) -> Unit, onSyncGlassStyle: () -> Unit) {
     MinimalSection {
         ColorSwatchRow("Цвет окна (стекла)", GlassPalette, config.rectColor) { onUpdate(config.copy(rectColor = it)) }
         MinimalSlider("Плотность стекла", "${(config.glassAlpha * 100).roundToInt()}%", config.glassAlpha, 0.06f..0.80f) { onUpdate(config.copy(glassAlpha = it)) }
         MinimalSlider("Скругление углов", "${config.cornerRadiusDp.roundToInt()} dp", config.cornerRadiusDp, 4f..36f) { onUpdate(config.copy(cornerRadiusDp = it)) }
     }
-
     MinimalSection {
         ColorSwatchRow("Цвет текста", TextPalette, config.textColor) { onUpdate(config.copy(textColor = it)) }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
@@ -1190,29 +1539,21 @@ private fun HabitsStyleTab(
         HorizontalDivider(color = Hairline, thickness = 1.dp)
         ColorSwatchRow("Цвет огня и серии", AccentPalette, config.streakColor) { onUpdate(config.copy(streakColor = it)) }
     }
-
     UnifiedGlassStyleCard(onSyncGlassStyle)
 }
 
 // ======================= РАЗДЕЛ 11: ШАГИ И ВОДА =======================
 
 @Composable
-private fun StepsWaterWidgetSection(
-    modifier: Modifier = Modifier,
-    reloadVersion: Int,
-    onGlobalReload: () -> Unit
-) {
+private fun StepsWaterWidgetSection(modifier: Modifier = Modifier, reloadVersion: Int, onGlobalReload: () -> Unit) {
     val context = LocalContext.current
-
     var config by remember { mutableStateOf(StepsWaterWidgetRenderer.loadConfig(context)) }
     var dailyState by remember { mutableStateOf(StepsWaterWidgetRenderer.loadTodayState(context)) }
     var activeTab by remember { mutableIntStateOf(0) }
     var activityGranted by remember { mutableStateOf(StepsWaterWidgetRenderer.hasActivityPermission(context)) }
     val hasSensor = remember { StepsWaterWidgetRenderer.hasStepCounterSensor(context) }
 
-    val activityPermLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
+    val activityPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         activityGranted = granted || StepsWaterWidgetRenderer.hasActivityPermission(context)
         if (activityGranted) {
             StepsWaterWidgetProvider.syncStepsFromSensor(context) {
@@ -1239,15 +1580,7 @@ private fun StepsWaterWidgetSection(
     }
 
     val previewBitmap = remember(config, dailyState) {
-        StepsWaterWidgetRenderer.render(
-            context = context,
-            width = 900,
-            height = 540,
-            widthDp = 260f,
-            heightDp = 156f,
-            cfg = config,
-            stateOverride = dailyState
-        )
+        StepsWaterWidgetRenderer.render(context, 900, 540, 260f, 156f, config, dailyState)
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -1261,25 +1594,14 @@ private fun StepsWaterWidgetSection(
         ) {
             if (config.showGlassBg) GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
             else TransparencyGrid(modifier = Modifier.fillMaxSize())
-
-            Image(
-                bitmap = previewBitmap.asImageBitmap(),
-                contentDescription = "Предпросмотр виджета шагов и воды",
-                modifier = Modifier.fillMaxSize().padding(10.dp),
-                contentScale = ContentScale.Fit
-            )
+            Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета шагов и воды", modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && config.mode != "water" && !activityGranted) {
             Spacer(Modifier.height(10.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(StatusAmber.copy(alpha = 0.12f))
-                    .border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .clickable { activityPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StatusAmber.copy(alpha = 0.12f)).border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .clickable { activityPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION) }.padding(horizontal = 14.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1292,63 +1614,30 @@ private fun StepsWaterWidgetSection(
         SectionTabBar(listOf("Цели", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
 
-        Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (activeTab) {
                 0 -> StepsWaterSettingsTab(
-                    config = config,
-                    dailyState = dailyState,
-                    hasSensor = hasSensor,
-                    onUpdate = { config = it },
-                    onAddWater = { delta ->
-                        dailyState = StepsWaterWidgetRenderer.addWater(context, delta)
-                        StepsWaterWidgetProvider.updateAll(context)
-                    },
-                    onResetWater = {
-                        dailyState = StepsWaterWidgetRenderer.resetWaterToday(context)
-                        StepsWaterWidgetProvider.updateAll(context)
-                    },
-                    onSyncSteps = {
-                        StepsWaterWidgetProvider.syncStepsFromSensor(context) {
-                            dailyState = StepsWaterWidgetRenderer.loadTodayState(context)
-                            StepsWaterWidgetProvider.updateAll(context)
-                        }
-                    }
+                    config, dailyState, hasSensor, { config = it },
+                    { delta -> dailyState = StepsWaterWidgetRenderer.addWater(context, delta); StepsWaterWidgetProvider.updateAll(context) },
+                    { dailyState = StepsWaterWidgetRenderer.resetWaterToday(context); StepsWaterWidgetProvider.updateAll(context) },
+                    { StepsWaterWidgetProvider.syncStepsFromSensor(context) { dailyState = StepsWaterWidgetRenderer.loadTodayState(context); StepsWaterWidgetProvider.updateAll(context) } }
                 )
                 1 -> SingleCyrillicFontTab(
-                    fontId = config.fontId,
-                    weight = config.fontWeight,
-                    italic = config.fontItalic,
-                    sampleText = "2.0 л",
-                    onSelectFont = { config = config.copy(fontId = it) },
-                    onSelectWeight = { config = config.copy(fontWeight = it) },
-                    onToggleItalic = { config = config.copy(fontItalic = it) }
+                    config.fontId, config.fontWeight, config.fontItalic, "2.0 л",
+                    { config = config.copy(fontId = it) },
+                    { config = config.copy(fontWeight = it) },
+                    { config = config.copy(fontItalic = it) }
                 )
-                2 -> StepsWaterStyleTab(
-                    config = config,
-                    onUpdate = { config = it },
-                    onSyncGlassStyle = {
-                        StepsWaterWidgetRenderer.saveConfig(context, config)
-                        applyUnifiedGlassStyle(
-                            context = context,
-                            rectColor = config.rectColor,
-                            glassAlpha = config.glassAlpha,
-                            cornerRadiusDp = config.cornerRadiusDp,
-                            textColor = config.textColor,
-                            timeColor = config.subColor,
-                            textFontId = config.fontId,
-                            timeFontId = config.fontId,
-                            textWeight = config.fontWeight,
-                            timeWeight = "bold",
-                            textItalic = config.fontItalic,
-                            timeItalic = config.fontItalic
-                        )
-                        onGlobalReload()
-                        Toast.makeText(context, "Единый стиль применён ко всем стеклянным виджетам", Toast.LENGTH_SHORT).show()
-                    }
-                )
+                2 -> StepsWaterStyleTab(config, { config = it }) {
+                    StepsWaterWidgetRenderer.saveConfig(context, config)
+                    applyUnifiedGlassStyle(
+                        context, config.rectColor, config.glassAlpha, config.cornerRadiusDp,
+                        config.textColor, config.subColor, config.fontId, config.fontId,
+                        config.fontWeight, "bold", config.fontItalic, config.fontItalic
+                    )
+                    onGlobalReload()
+                    Toast.makeText(context, "Единый стиль применён ко всем стеклянным виджетам", Toast.LENGTH_SHORT).show()
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -1358,11 +1647,7 @@ private fun StepsWaterWidgetSection(
                 onClick = {
                     StepsWaterWidgetRenderer.saveConfig(context, config)
                     StepsWaterWidgetProvider.updateAll(context)
-                    val msg = if (StepsWaterWidgetProvider.hasActiveWidgets(context)) {
-                        "Виджет шагов и воды обновлён"
-                    } else {
-                        "Сохранено! Добавь виджет «Basic Widget — Шаги/Вода» на рабочий стол"
-                    }
+                    val msg = if (StepsWaterWidgetProvider.hasActiveWidgets(context)) "Виджет шагов и воды обновлён" else "Сохранено! Добавь виджет «Basic Widget — Шаги/Вода» на рабочий стол"
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 },
                 modifier = Modifier.fillMaxWidth().height(54.dp),
@@ -1392,17 +1677,12 @@ private fun StepsWaterSettingsTab(
             listOf("both" to "Шаги + Вода", "water" to "Вода", "steps" to "Шаги").forEach { (modeId, label) ->
                 val active = config.mode == modeId
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .background(if (active) Color.White else SurfaceElevated)
                         .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp))
-                        .clickable { onUpdate(config.copy(mode = modeId)) }
-                        .padding(vertical = 9.dp),
+                        .clickable { onUpdate(config.copy(mode = modeId)) }.padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
-                ) {
-                    Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
-                }
+                ) { Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1) }
             }
         }
     }
@@ -1411,83 +1691,34 @@ private fun StepsWaterSettingsTab(
         MinimalSection {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Вода сегодня", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    text = "${StepsWaterWidgetRenderer.formatWaterAmount(dailyState.waterMl)} / ${StepsWaterWidgetRenderer.formatWaterAmount(config.waterGoalMl)}",
-                    color = Color(config.waterAccentColor),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Text("${StepsWaterWidgetRenderer.formatWaterAmount(dailyState.waterMl)} / ${StepsWaterWidgetRenderer.formatWaterAmount(config.waterGoalMl)}", color = Color(config.waterAccentColor), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
-
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .weight(0.8f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(SurfaceElevated)
-                        .border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                        .clickable { onAddWater(-config.waterStepMl) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.weight(0.8f).clip(RoundedCornerShape(12.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(12.dp)).clickable { onAddWater(-config.waterStepMl) }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                     Text("−${config.waterStepMl}", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Box(
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White)
-                        .clickable { onAddWater(config.waterStepMl) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.weight(1.2f).clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { onAddWater(config.waterStepMl) }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                     Text("+${config.waterStepMl} мл", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Box(
-                    modifier = Modifier
-                        .weight(0.8f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(DangerTint.copy(alpha = 0.1f))
-                        .border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                        .clickable(onClick = onResetWater)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.weight(0.8f).clip(RoundedCornerShape(12.dp)).background(DangerTint.copy(alpha = 0.1f)).border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp)).clickable(onClick = onResetWater).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
                     Text("Сброс", color = DangerTint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
-
             HorizontalDivider(color = Hairline, thickness = 1.dp)
-
             Text("Дневная цель воды", color = TextSecondary, fontSize = 12.sp)
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1500, 2000, 2500, 3000, 3500).forEach { goal ->
                     val active = config.waterGoalMl == goal
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (active) Color.White else SurfaceElevated)
-                            .border(1.dp, if (active) Color.White else Hairline, CircleShape)
-                            .clickable { onUpdate(config.copy(waterGoalMl = goal)) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
+                    Box(modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, CircleShape).clickable { onUpdate(config.copy(waterGoalMl = goal)) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Text(StepsWaterWidgetRenderer.formatWaterAmount(goal), color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
                     }
                 }
             }
-
             Text("Шаг одного нажатия (+)", color = TextSecondary, fontSize = 12.sp)
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(100, 150, 200, 250, 300, 500).forEach { step ->
                     val active = config.waterStepMl == step
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (active) Color.White else SurfaceElevated)
-                            .border(1.dp, if (active) Color.White else Hairline, CircleShape)
-                            .clickable { onUpdate(config.copy(waterStepMl = step)) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp)
-                    ) {
+                    Box(modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, CircleShape).clickable { onUpdate(config.copy(waterStepMl = step)) }.padding(horizontal = 11.dp, vertical = 6.dp)) {
                         Text("$step мл", color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
                     }
                 }
@@ -1500,73 +1731,29 @@ private fun StepsWaterSettingsTab(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("Шаги сегодня", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = "${StepsWaterWidgetRenderer.formatStepsNumber(dailyState.stepsToday)} / ${StepsWaterWidgetRenderer.formatStepsNumber(config.stepsGoal)}",
-                        color = Color(config.stepsAccentColor),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Text("${StepsWaterWidgetRenderer.formatStepsNumber(dailyState.stepsToday)} / ${StepsWaterWidgetRenderer.formatStepsNumber(config.stepsGoal)}", color = Color(config.stepsAccentColor), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(SurfaceElevated)
-                        .border(1.dp, Hairline, RoundedCornerShape(10.dp))
-                        .clickable(onClick = onSyncSteps)
-                        .padding(horizontal = 11.dp, vertical = 7.dp)
-                ) {
+                Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(10.dp)).clickable(onClick = onSyncSteps).padding(horizontal = 11.dp, vertical = 7.dp)) {
                     Text("Обновить", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
-
-            if (!hasSensor) {
-                Text("На этом устройстве не найден аппаратный датчик шагов.", color = StatusAmber, fontSize = 11.sp)
-            }
-
+            if (!hasSensor) Text("На этом устройстве не найден аппаратный датчик шагов.", color = StatusAmber, fontSize = 11.sp)
             HorizontalDivider(color = Hairline, thickness = 1.dp)
-
             Text("Дневная цель шагов", color = TextSecondary, fontSize = 12.sp)
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(5000, 6000, 8000, 10000, 12000, 15000).forEach { goal ->
                     val active = config.stepsGoal == goal
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (active) Color.White else SurfaceElevated)
-                            .border(1.dp, if (active) Color.White else Hairline, CircleShape)
-                            .clickable { onUpdate(config.copy(stepsGoal = goal)) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
+                    Box(modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, CircleShape).clickable { onUpdate(config.copy(stepsGoal = goal)) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
                         Text(StepsWaterWidgetRenderer.formatStepsNumber(goal), color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
                     }
                 }
             }
         }
     }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(SurfaceCard.copy(alpha = 0.6f))
-            .border(1.dp, Hairline, RoundedCornerShape(18.dp))
-            .padding(14.dp)
-    ) {
-        Text(
-            text = "На рабочем столе: кнопки «−» и «+» меняют воду в одно касание, нажатие по бейджу «Шаги» обновляет шагомер, а в 00:00 счётчики сами обнуляются.",
-            color = TextMuted,
-            fontSize = 12.sp,
-            lineHeight = 17.sp
-        )
-    }
 }
 
 @Composable
-private fun StepsWaterStyleTab(
-    config: StepsWaterConfig,
-    onUpdate: (StepsWaterConfig) -> Unit,
-    onSyncGlassStyle: () -> Unit
-) {
+private fun StepsWaterStyleTab(config: StepsWaterConfig, onUpdate: (StepsWaterConfig) -> Unit, onSyncGlassStyle: () -> Unit) {
     MinimalSection {
         MinimalSwitchRow("Подложка из стекла", config.showGlassBg) { onUpdate(config.copy(showGlassBg = it)) }
         if (config.showGlassBg) {
@@ -1576,7 +1763,6 @@ private fun StepsWaterStyleTab(
             MinimalSlider("Скругление углов", "${config.cornerRadiusDp.roundToInt()} dp", config.cornerRadiusDp, 4f..36f) { onUpdate(config.copy(cornerRadiusDp = it)) }
         }
     }
-
     MinimalSection {
         ColorSwatchRow("Цвет значений", TextPalette, config.textColor) { onUpdate(config.copy(textColor = it)) }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
@@ -1586,23 +1772,15 @@ private fun StepsWaterStyleTab(
         HorizontalDivider(color = Hairline, thickness = 1.dp)
         ColorSwatchRow("Цвет кольца шагов", AccentPalette, config.stepsAccentColor) { onUpdate(config.copy(stepsAccentColor = it)) }
     }
-
-    if (config.showGlassBg) {
-        UnifiedGlassStyleCard(onSyncGlassStyle)
-    }
+    if (config.showGlassBg) UnifiedGlassStyleCard(onSyncGlassStyle)
 }
 
 // ======================= РАЗДЕЛ 9: ПОГОДА =======================
 
 @Composable
-private fun WeatherWidgetSection(
-    modifier: Modifier = Modifier,
-    reloadVersion: Int,
-    onGlobalReload: () -> Unit
-) {
+private fun WeatherWidgetSection(modifier: Modifier = Modifier, reloadVersion: Int, onGlobalReload: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
     var config by remember { mutableStateOf(WeatherWidgetRenderer.loadConfig(context)) }
     var cachedData by remember { mutableStateOf(WeatherWidgetRenderer.loadCache(context)) }
     var activeTab by remember { mutableIntStateOf(0) }
@@ -1619,10 +1797,7 @@ private fun WeatherWidgetSection(
         if (cachedData == null) {
             isLoading = true
             val fresh = withContext(Dispatchers.IO) { WeatherWidgetRenderer.fetchWeather(context, config) }
-            if (fresh != null) {
-                cachedData = fresh
-                WeatherWidgetProvider.updateAll(context)
-            }
+            if (fresh != null) { cachedData = fresh; WeatherWidgetProvider.updateAll(context) }
             isLoading = false
         }
     }
@@ -1635,45 +1810,23 @@ private fun WeatherWidgetSection(
                 cachedData = fresh
                 WeatherWidgetProvider.updateAll(context)
                 Toast.makeText(context, "Погода обновлена: ${targetCfg.cityName}", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(context, "Не удалось загрузить погоду (проверьте интернет)", Toast.LENGTH_SHORT).show()
-            }
+            } else Toast.makeText(context, "Не удалось загрузить погоду (проверьте интернет)", Toast.LENGTH_SHORT).show()
             isLoading = false
         }
     }
 
-    val previewBitmap = remember(config, cachedData) {
-        WeatherWidgetRenderer.render(context, 900, 460, config, 1f, cachedData)
-    }
+    val previewBitmap = remember(config, cachedData) { WeatherWidgetRenderer.render(context, 900, 460, config, 1f, cachedData) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(190.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
+            modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
             contentAlignment = Alignment.Center
         ) {
             if (config.showGlassBg) GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
             else TransparencyGrid(modifier = Modifier.fillMaxSize())
-
-            Image(
-                bitmap = previewBitmap.asImageBitmap(),
-                contentDescription = "Предпросмотр виджета погоды",
-                modifier = Modifier.fillMaxSize().padding(10.dp),
-                contentScale = ContentScale.Fit
-            )
-
+            Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета погоды", modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
             if (isLoading) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xB80A0A0E))
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                ) {
+                Box(modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).clip(CircleShape).background(Color(0xB80A0A0E)).padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Text("Обновление…", color = TextPrimary, fontSize = 11.sp)
                 }
             }
@@ -1683,59 +1836,34 @@ private fun WeatherWidgetSection(
         SectionTabBar(listOf("Город", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
 
-        Column(
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (activeTab) {
                 0 -> WeatherCityTab(
-                    config = config,
-                    cachedData = cachedData,
-                    isLoading = isLoading,
-                    onUpdate = { config = it },
-                    onSelectCity = { city ->
+                    config, cachedData, isLoading, { config = it },
+                    { city ->
                         val updated = config.copy(cityName = city.name, lat = city.lat, lon = city.lon)
                         config = updated
                         WeatherWidgetRenderer.saveConfig(context, updated)
                         fetchNow(updated)
                     },
-                    onRefreshNow = {
-                        WeatherWidgetRenderer.saveConfig(context, config)
-                        fetchNow(config)
-                    }
+                    { WeatherWidgetRenderer.saveConfig(context, config); fetchNow(config) }
                 )
                 1 -> SingleCyrillicFontTab(
-                    fontId = config.fontId,
-                    weight = config.fontWeight,
-                    italic = config.fontItalic,
-                    sampleText = "+18°",
-                    onSelectFont = { config = config.copy(fontId = it) },
-                    onSelectWeight = { config = config.copy(fontWeight = it) },
-                    onToggleItalic = { config = config.copy(fontItalic = it) }
+                    config.fontId, config.fontWeight, config.fontItalic, "+18°",
+                    { config = config.copy(fontId = it) },
+                    { config = config.copy(fontWeight = it) },
+                    { config = config.copy(fontItalic = it) }
                 )
-                2 -> WeatherStyleTab(
-                    config = config,
-                    onUpdate = { config = it },
-                    onSyncGlassStyle = {
-                        WeatherWidgetRenderer.saveConfig(context, config)
-                        applyUnifiedGlassStyle(
-                            context = context,
-                            rectColor = config.rectColor,
-                            glassAlpha = config.glassAlpha,
-                            cornerRadiusDp = config.cornerRadiusDp,
-                            textColor = config.textColor,
-                            timeColor = config.subColor,
-                            textFontId = config.fontId,
-                            timeFontId = config.fontId,
-                            textWeight = config.fontWeight,
-                            timeWeight = "bold",
-                            textItalic = config.fontItalic,
-                            timeItalic = config.fontItalic
-                        )
-                        onGlobalReload()
-                        Toast.makeText(context, "Единый стиль применён ко всем стеклянным виджетам", Toast.LENGTH_SHORT).show()
-                    }
-                )
+                2 -> WeatherStyleTab(config, { config = it }) {
+                    WeatherWidgetRenderer.saveConfig(context, config)
+                    applyUnifiedGlassStyle(
+                        context, config.rectColor, config.glassAlpha, config.cornerRadiusDp,
+                        config.textColor, config.subColor, config.fontId, config.fontId,
+                        config.fontWeight, "bold", config.fontItalic, config.fontItalic
+                    )
+                    onGlobalReload()
+                    Toast.makeText(context, "Единый стиль применён ко всем стеклянным виджетам", Toast.LENGTH_SHORT).show()
+                }
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -1745,11 +1873,7 @@ private fun WeatherWidgetSection(
                 onClick = {
                     WeatherWidgetRenderer.saveConfig(context, config)
                     WeatherWidgetProvider.refreshAsync(context, forceFetch = true)
-                    val msg = if (WeatherWidgetProvider.hasActiveWidgets(context)) {
-                        "Виджет погоды обновлён"
-                    } else {
-                        "Сохранено! Добавь виджет «Basic Widget — Погода» на рабочий стол"
-                    }
+                    val msg = if (WeatherWidgetProvider.hasActiveWidgets(context)) "Виджет погоды обновлён" else "Сохранено! Добавь виджет «Basic Widget — Погода» на рабочий стол"
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 },
                 modifier = Modifier.fillMaxWidth().height(54.dp),
@@ -1788,34 +1912,19 @@ private fun WeatherCityTab(
                     Text("${WeatherWidgetRenderer.describeWeatherCode(cachedData.weatherCode)} · обновлено в $upd", color = TextMuted, fontSize = 11.sp)
                 }
             }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(SurfaceElevated)
-                    .border(1.dp, Hairline, RoundedCornerShape(11.dp))
-                    .clickable(enabled = !isLoading, onClick = onRefreshNow)
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            ) {
+            Box(modifier = Modifier.clip(RoundedCornerShape(11.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(11.dp)).clickable(enabled = !isLoading, onClick = onRefreshNow).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(if (isLoading) "…" else "Обновить", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
-
         HorizontalDivider(color = Hairline, thickness = 1.dp)
-
         Text("Поиск города", color = TextSecondary, fontSize = 12.sp)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             MinimalTextInput(query, "Например: Москва, Салават, Уфа…", Modifier.weight(1f)) { query = it }
             Box(
-                modifier = Modifier
-                    .height(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White)
+                modifier = Modifier.height(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White)
                     .clickable(enabled = !isSearching) {
                         val clean = query.trim()
-                        if (clean.length < 2) {
-                            Toast.makeText(context, "Введите минимум 2 буквы", Toast.LENGTH_SHORT).show()
-                            return@clickable
-                        }
+                        if (clean.length < 2) { Toast.makeText(context, "Введите минимум 2 буквы", Toast.LENGTH_SHORT).show(); return@clickable }
                         scope.launch {
                             isSearching = true
                             val found = withContext(Dispatchers.IO) { WeatherWidgetRenderer.searchCities(clean) }
@@ -1823,30 +1932,17 @@ private fun WeatherCityTab(
                             if (found.isEmpty()) Toast.makeText(context, "Город не найден", Toast.LENGTH_SHORT).show()
                             isSearching = false
                         }
-                    }
-                    .padding(horizontal = 14.dp),
+                    }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center
-            ) {
-                Text(if (isSearching) "…" else "Найти", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
+            ) { Text(if (isSearching) "…" else "Найти", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
         }
-
         if (results.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 results.forEach { city ->
                     val sub = listOf(city.admin, city.country).filter { it.isNotBlank() }.joinToString(", ")
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(SurfaceElevated)
-                            .border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                            .clickable {
-                                onSelectCity(city)
-                                results = emptyList()
-                                query = ""
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(12.dp))
+                            .clickable { onSelectCity(city); results = emptyList(); query = "" }.padding(horizontal = 12.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1867,17 +1963,11 @@ private fun WeatherCityTab(
             listOf("hourly" to "По часам (4)", "daily" to "На 4 дня").forEach { (modeId, label) ->
                 val active = config.forecastMode == modeId
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (active) Color.White else SurfaceElevated)
+                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else SurfaceElevated)
                         .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp))
-                        .clickable { onUpdate(config.copy(forecastMode = modeId)) }
-                        .padding(vertical = 9.dp),
+                        .clickable { onUpdate(config.copy(forecastMode = modeId)) }.padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
-                ) {
-                    Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
-                }
+                ) { Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium) }
             }
         }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
@@ -1886,11 +1976,7 @@ private fun WeatherCityTab(
 }
 
 @Composable
-private fun WeatherStyleTab(
-    config: WeatherWidgetConfig,
-    onUpdate: (WeatherWidgetConfig) -> Unit,
-    onSyncGlassStyle: () -> Unit
-) {
+private fun WeatherStyleTab(config: WeatherWidgetConfig, onUpdate: (WeatherWidgetConfig) -> Unit, onSyncGlassStyle: () -> Unit) {
     MinimalSection {
         MinimalSwitchRow("Подложка из стекла", config.showGlassBg) { onUpdate(config.copy(showGlassBg = it)) }
         if (config.showGlassBg) {
@@ -1900,7 +1986,6 @@ private fun WeatherStyleTab(
             MinimalSlider("Скругление углов", "${config.cornerRadiusDp.roundToInt()} dp", config.cornerRadiusDp, 4f..36f) { onUpdate(config.copy(cornerRadiusDp = it)) }
         }
     }
-
     MinimalSection {
         ColorSwatchRow("Цвет температуры и облаков", TextPalette, config.textColor) { onUpdate(config.copy(textColor = it)) }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
@@ -1908,7 +1993,6 @@ private fun WeatherStyleTab(
         HorizontalDivider(color = Hairline, thickness = 1.dp)
         ColorSwatchRow("Акцент осадков / луны", AccentPalette, config.accentColor) { onUpdate(config.copy(accentColor = it)) }
     }
-
     if (config.showGlassBg) UnifiedGlassStyleCard(onSyncGlassStyle)
 }
 
@@ -1918,7 +2002,6 @@ private fun WeatherStyleTab(
 private fun ClockWidgetSection(modifier: Modifier = Modifier, reloadVersion: Int) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-
     var config by remember { mutableStateOf(WidgetRenderer.loadConfig(context)) }
     var hasClockPhoto by remember { mutableStateOf(hasClockBackgroundFiles(context)) }
     var isProcessingBg by remember { mutableStateOf(false) }
@@ -1981,35 +2064,16 @@ private fun ClockWidgetSection(modifier: Modifier = Modifier, reloadVersion: Int
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(212.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(28.dp))
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().height(212.dp).clip(RoundedCornerShape(28.dp)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(28.dp))) {
             TransparencyGrid(modifier = Modifier.fillMaxSize())
-            Image(
-                bitmap = previewBitmap.asImageBitmap(),
-                contentDescription = "Предпросмотр виджета часов",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+            Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета часов", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             if (hasClockPhoto) {
-                Box(modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) {
-                    OverlayPill("Убрать фон", false) { clearClockBackground() }
-                }
+                Box(modifier = Modifier.align(Alignment.TopEnd).padding(12.dp)) { OverlayPill("Убрать фон", false) { clearClockBackground() } }
             }
-            Row(
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 OverlayPill("Фото · ИИ", false) { imagePicker.launch("image/*") }
                 if (hasClockPhoto) {
-                    OverlayPill(if (config.subjectInFront) "Слой: Поверх" else "Слой: За часами", config.subjectInFront) {
-                        config = config.copy(subjectInFront = !config.subjectInFront)
-                    }
+                    OverlayPill(if (config.subjectInFront) "Слой: Поверх" else "Слой: За часами", config.subjectInFront) { config = config.copy(subjectInFront = !config.subjectInFront) }
                 }
             }
             if (isProcessingBg) {
@@ -2083,20 +2147,13 @@ private fun MediaWidgetSection(
         else if (activeWidgetId !in placedIds) activeWidgetId = placedIds.first()
     }
 
-    var mediaConfig by remember(activeWidgetId, reloadVersion) {
-        mutableStateOf(MediaWidgetRenderer.loadConfig(context, activeWidgetId))
-    }
+    var mediaConfig by remember(activeWidgetId, reloadVersion) { mutableStateOf(MediaWidgetRenderer.loadConfig(context, activeWidgetId)) }
     var isProcessing by remember { mutableStateOf(false) }
     var processProgress by remember { mutableFloatStateOf(-1f) }
     var processStatusText by remember { mutableStateOf("") }
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    val frameCache = remember {
-        object : LruCache<Int, Bitmap>(16 * 1024) {
-            override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount / 1024
-        }
-    }
-
+    val frameCache = remember { object : LruCache<Int, Bitmap>(16 * 1024) { override fun sizeOf(key: Int, value: Bitmap): Int = value.byteCount / 1024 } }
     DisposableEffect(Unit) { onDispose { frameCache.evictAll() } }
     LaunchedEffect(activeWidgetId, mediaConfig.mediaVersion) { frameCache.evictAll() }
 
@@ -2104,17 +2161,8 @@ private fun MediaWidgetSection(
         if (isProcessing) return@LaunchedEffect
         currentBitmap = withContext(Dispatchers.IO) {
             when (mediaConfig.mediaType) {
-                "photo" -> {
-                    if (mediaConfig.removePhotoBg) {
-                        MediaWidgetRenderer.loadPhotoCutoutBitmap(context, activeWidgetId)
-                            ?: MediaWidgetRenderer.loadPhotoBitmap(context, activeWidgetId)
-                    } else MediaWidgetRenderer.loadPhotoBitmap(context, activeWidgetId)
-                }
-                "video" -> {
-                    if (MediaWidgetRenderer.hasFrames(context, mediaConfig.frameCount, activeWidgetId)) {
-                        frameCache.get(0) ?: MediaWidgetRenderer.loadFrameBitmap(context, 0, activeWidgetId)?.also { frameCache.put(0, it) }
-                    } else null
-                }
+                "photo" -> if (mediaConfig.removePhotoBg) MediaWidgetRenderer.loadPhotoCutoutBitmap(context, activeWidgetId) ?: MediaWidgetRenderer.loadPhotoBitmap(context, activeWidgetId) else MediaWidgetRenderer.loadPhotoBitmap(context, activeWidgetId)
+                "video" -> if (MediaWidgetRenderer.hasFrames(context, mediaConfig.frameCount, activeWidgetId)) frameCache.get(0) ?: MediaWidgetRenderer.loadFrameBitmap(context, 0, activeWidgetId)?.also { frameCache.put(0, it) } else null
                 else -> null
             }
         }
@@ -2127,18 +2175,14 @@ private fun MediaWidgetSection(
         var cursor = 0.0
         var lastElapsed = SystemClock.elapsedRealtime()
         var nextScheduled = lastElapsed.toDouble()
-
         while (true) {
             val now = SystemClock.elapsedRealtime()
             val deltaSec = (now - lastElapsed).coerceIn(0L, 200L) / 1000.0
             lastElapsed = now
             cursor = (cursor + deltaSec * currentSpeed.toDouble() * MediaWidgetRenderer.TARGET_FPS) % count
             val idx = cursor.toInt().coerceIn(0, count - 1)
-            val bmp = frameCache.get(idx) ?: withContext(Dispatchers.IO) {
-                MediaWidgetRenderer.loadFrameBitmap(context, idx, activeWidgetId)?.also { frameCache.put(idx, it) }
-            }
+            val bmp = frameCache.get(idx) ?: withContext(Dispatchers.IO) { MediaWidgetRenderer.loadFrameBitmap(context, idx, activeWidgetId)?.also { frameCache.put(idx, it) } }
             if (bmp != null) currentBitmap = bmp
-
             nextScheduled += 1000.0 / MediaWidgetRenderer.TARGET_FPS
             val postNow = SystemClock.elapsedRealtime().toDouble()
             if (postNow - nextScheduled > 150.0) nextScheduled = postNow
@@ -2156,8 +2200,7 @@ private fun MediaWidgetSection(
             return
         }
         scope.launch {
-            val alreadyCut = withContext(Dispatchers.IO) { MediaWidgetRenderer.hasPhotoCutout(context, activeWidgetId) }
-            if (alreadyCut) {
+            if (withContext(Dispatchers.IO) { MediaWidgetRenderer.hasPhotoCutout(context, activeWidgetId) }) {
                 val updated = mediaConfig.copy(removePhotoBg = true, cropMode = "fit")
                 MediaWidgetRenderer.saveConfig(context, updated, activeWidgetId)
                 mediaConfig = updated
@@ -2198,8 +2241,7 @@ private fun MediaWidgetSection(
                 processStatusText = "Загрузка фото…"
                 processProgress = -1f
                 isProcessing = true
-                val ok = withContext(Dispatchers.IO) { MediaWidgetRenderer.savePhotoFromUri(context, it, activeWidgetId) }
-                if (ok) {
+                if (withContext(Dispatchers.IO) { MediaWidgetRenderer.savePhotoFromUri(context, it, activeWidgetId) }) {
                     val updated = mediaConfig.copy(mediaType = "photo", isPlaying = false, removePhotoBg = false, cropMode = "fill", frameCount = 0, videoDurationMs = 0L, mediaVersion = System.currentTimeMillis())
                     MediaWidgetRenderer.saveConfig(context, updated, activeWidgetId)
                     mediaConfig = updated
@@ -2222,10 +2264,7 @@ private fun MediaWidgetSection(
                         val now = SystemClock.elapsedRealtime()
                         if (now - lastUiUpdateMs >= 60L || saved == total) {
                             lastUiUpdateMs = now
-                            mainHandler.post {
-                                processProgress = p
-                                processStatusText = "Кадр $saved / $total · 30 FPS"
-                            }
+                            mainHandler.post { processProgress = p; processStatusText = "Кадр $saved / $total · 30 FPS" }
                         }
                     }
                 }
@@ -2245,14 +2284,7 @@ private fun MediaWidgetSection(
     val previewBoxCorner = if (isCutoutPhoto) 26.dp else mediaConfig.cornerRadiusDp.dp
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(222.dp)
-                .clip(RoundedCornerShape(previewBoxCorner))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(previewBoxCorner)),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().height(222.dp).clip(RoundedCornerShape(previewBoxCorner)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(previewBoxCorner)), contentAlignment = Alignment.Center) {
             TransparencyGrid(modifier = Modifier.fillMaxSize())
             val shown = currentBitmap
             if (shown != null && !shown.isRecycled) {
@@ -2291,9 +2323,8 @@ private fun MediaWidgetSection(
         if (placedIds.size > 1) {
             Spacer(Modifier.height(8.dp))
             MultiWidgetInstanceBar(
-                placedIds = placedIds,
-                selectedId = activeWidgetId,
-                labelForId = { idx, id ->
+                placedIds, activeWidgetId,
+                { idx, id ->
                     val cfg = MediaWidgetRenderer.loadConfig(context, id)
                     val tag = when {
                         cfg.mediaType == "video" -> "Видео"
@@ -2303,7 +2334,7 @@ private fun MediaWidgetSection(
                     }
                     "${idx + 1}. $tag"
                 },
-                onSelect = { if (!isProcessing) activeWidgetId = it }
+                { if (!isProcessing) activeWidgetId = it }
             )
         }
 
@@ -2312,13 +2343,8 @@ private fun MediaWidgetSection(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionPill("Фото", mediaConfig.mediaType == "photo", Modifier.weight(0.9f)) { if (!isProcessing) photoPicker.launch("image/*") }
             ActionPill("Видео", mediaConfig.mediaType == "video", Modifier.weight(0.9f)) { if (!isProcessing) videoPicker.launch("video/*") }
-            if (mediaConfig.mediaType == "photo") {
-                ActionPill(if (mediaConfig.removePhotoBg) "Вернуть фон" else "Убрать фон", mediaConfig.removePhotoBg, Modifier.weight(1.25f)) { togglePhotoBackground() }
-            } else if (mediaConfig.mediaType == "video" && mediaConfig.frameCount > 0) {
-                ActionPill(if (mediaConfig.isPlaying) "Пауза" else "Старт", mediaConfig.isPlaying, Modifier.weight(0.9f)) {
-                    mediaConfig = mediaConfig.copy(isPlaying = !mediaConfig.isPlaying)
-                }
-            }
+            if (mediaConfig.mediaType == "photo") ActionPill(if (mediaConfig.removePhotoBg) "Вернуть фон" else "Убрать фон", mediaConfig.removePhotoBg, Modifier.weight(1.25f)) { togglePhotoBackground() }
+            else if (mediaConfig.mediaType == "video" && mediaConfig.frameCount > 0) ActionPill(if (mediaConfig.isPlaying) "Пауза" else "Старт", mediaConfig.isPlaying, Modifier.weight(0.9f)) { mediaConfig = mediaConfig.copy(isPlaying = !mediaConfig.isPlaying) }
         }
 
         Spacer(Modifier.height(12.dp))
@@ -2331,11 +2357,7 @@ private fun MediaWidgetSection(
                     InfoBadge("${mediaConfig.frameCount} кадров")
                 }
             }
-            if (mediaConfig.mediaType == "photo") {
-                MinimalSection {
-                    MinimalSwitchRow("Убрать фон (только объект)", mediaConfig.removePhotoBg) { togglePhotoBackground() }
-                }
-            }
+            if (mediaConfig.mediaType == "photo") MinimalSection { MinimalSwitchRow("Убрать фон (только объект)", mediaConfig.removePhotoBg) { togglePhotoBackground() } }
             if (mediaConfig.mediaType != "photo") {
                 MinimalSection {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2345,30 +2367,19 @@ private fun MediaWidgetSection(
                     Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         speedPresets.forEach { preset ->
                             val active = abs(mediaConfig.videoSpeed - preset) < 0.02f
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (active) Color.White else SurfaceElevated)
-                                    .border(1.dp, if (active) Color.White else Hairline, CircleShape)
-                                    .clickable { mediaConfig = mediaConfig.copy(videoSpeed = preset) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
+                            Box(modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, CircleShape).clickable { mediaConfig = mediaConfig.copy(videoSpeed = preset) }.padding(horizontal = 12.dp, vertical = 6.dp)) {
                                 Text(formatSpeed(preset), color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
                             }
                         }
                     }
                     Slider(
                         value = mediaConfig.videoSpeed,
-                        onValueChange = {
-                            val snapped = (it * 20f).roundToInt() / 20f
-                            mediaConfig = mediaConfig.copy(videoSpeed = snapped.coerceIn(0.25f, 4.0f))
-                        },
+                        onValueChange = { mediaConfig = mediaConfig.copy(videoSpeed = ((it * 20f).roundToInt() / 20f).coerceIn(0.25f, 4.0f)) },
                         valueRange = 0.25f..4.0f,
                         colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.14f))
                     )
                 }
             }
-
             MinimalSection {
                 if (!isCutoutPhoto) {
                     MinimalSlider("Скругление углов", "${mediaConfig.cornerRadiusDp.roundToInt()} dp", mediaConfig.cornerRadiusDp, 0f..90f) { mediaConfig = mediaConfig.copy(cornerRadiusDp = it) }
@@ -2379,13 +2390,7 @@ private fun MediaWidgetSection(
                     Row(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(SurfaceElevated).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         listOf("fill" to "Заполнить", "fit" to "Целиком").forEach { (mode, title) ->
                             val selected = mediaConfig.cropMode == mode
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected) Color.White else Color.Transparent)
-                                    .clickable { mediaConfig = mediaConfig.copy(cropMode = mode) }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                            ) {
+                            Box(modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (selected) Color.White else Color.Transparent).clickable { mediaConfig = mediaConfig.copy(cropMode = mode) }.padding(horizontal = 10.dp, vertical = 5.dp)) {
                                 Text(title, color = if (selected) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
                             }
                         }
@@ -2394,11 +2399,7 @@ private fun MediaWidgetSection(
                 if (mediaConfig.mediaType != "none") {
                     HorizontalDivider(color = Hairline, thickness = 1.dp)
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(DangerTint.copy(alpha = 0.1f))
-                            .border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(DangerTint.copy(alpha = 0.1f)).border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
                             .clickable {
                                 MediaWidgetRenderer.clearAllMedia(context, activeWidgetId)
                                 frameCache.evictAll()
@@ -2406,15 +2407,11 @@ private fun MediaWidgetSection(
                                 MediaWidgetRenderer.saveConfig(context, cleared, activeWidgetId)
                                 mediaConfig = cleared
                                 currentBitmap = null
-                                if (activeWidgetId <= 0) MediaWidgetProvider.updateAll(context)
-                                else MediaWidgetProvider.updateWidgetById(context, activeWidgetId)
+                                if (activeWidgetId <= 0) MediaWidgetProvider.updateAll(context) else MediaWidgetProvider.updateWidgetById(context, activeWidgetId)
                                 Toast.makeText(context, "Медиа удалено", Toast.LENGTH_SHORT).show()
-                            }
-                            .padding(vertical = 10.dp),
+                            }.padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
-                    ) {
-                        Text("Удалить фото / видео", color = DangerTint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
+                    ) { Text("Удалить фото / видео", color = DangerTint, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -2424,10 +2421,8 @@ private fun MediaWidgetSection(
             Button(
                 onClick = {
                     MediaWidgetRenderer.saveConfig(context, mediaConfig, activeWidgetId)
-                    if (activeWidgetId <= 0) MediaWidgetProvider.updateAll(context)
-                    else MediaWidgetProvider.updateWidgetById(context, activeWidgetId)
-                    val hasPlaced = MediaWidgetProvider.hasActiveWidgets(context)
-                    val msg = if (!hasPlaced) "Сохранено! Добавь виджет «Basic Widget — Фото/Видео» на рабочий стол" else "Виджет Фото/Видео обновлён"
+                    if (activeWidgetId <= 0) MediaWidgetProvider.updateAll(context) else MediaWidgetProvider.updateWidgetById(context, activeWidgetId)
+                    val msg = if (!MediaWidgetProvider.hasActiveWidgets(context)) "Сохранено! Добавь виджет «Basic Widget — Фото/Видео» на рабочий стол" else "Виджет Фото/Видео обновлён"
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 },
                 enabled = !isProcessing,
@@ -2435,9 +2430,7 @@ private fun MediaWidgetSection(
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-            ) {
-                Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-            }
+            ) { Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp) }
         }
     }
 }
@@ -2453,93 +2446,39 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
     var activeTab by remember { mutableIntStateOf(0) }
     var tickTrigger by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(reloadVersion) {
-        if (reloadVersion > 0) {
-            scheduleConfig = ScheduleWidgetRenderer.loadConfig(context)
-            tickTrigger++
-        }
-    }
+    LaunchedEffect(reloadVersion) { if (reloadVersion > 0) { scheduleConfig = ScheduleWidgetRenderer.loadConfig(context); tickTrigger++ } }
     LaunchedEffect(Unit) { while (true) { delay(30_000L); tickTrigger++ } }
 
-    val previewBitmap = remember(scheduleConfig, selectedDay, tickTrigger) {
-        ScheduleWidgetRenderer.render(context, 900, 560, scheduleConfig, 1f, selectedDay)
-    }
+    val previewBitmap = remember(scheduleConfig, selectedDay, tickTrigger) { ScheduleWidgetRenderer.render(context, 900, 560, scheduleConfig, 1f, selectedDay) }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(190.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
             GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
             Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета расписания", modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
         }
-
         Spacer(Modifier.height(10.dp))
-
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             ScheduleWidgetRenderer.DAYS_SHORT.forEachIndexed { dayIdx, label ->
                 val isWeekend = dayIdx >= 5
                 val isSelected = selectedDay == dayIdx
                 val isToday = todayIndex == dayIdx
-                val bgColor by animateColorAsState(
-                    when {
-                        isSelected && isWeekend -> WeekendRed
-                        isSelected -> Color.White
-                        isWeekend -> WeekendRed.copy(alpha = 0.14f)
-                        else -> SurfaceCard
-                    },
-                    label = "dayBg"
-                )
-                val borderColor = when {
-                    isSelected && isWeekend -> WeekendRed
-                    isSelected -> Color.White
-                    isWeekend -> WeekendRed.copy(alpha = 0.45f)
-                    else -> Hairline
-                }
-                val txtColor by animateColorAsState(
-                    when {
-                        isSelected && isWeekend -> Color.White
-                        isSelected -> Color.Black
-                        isWeekend -> WeekendRed
-                        else -> TextSecondary
-                    },
-                    label = "dayTxt"
-                )
-                val dotColor = when {
-                    isSelected && isWeekend -> Color.White
-                    isSelected -> Color.Black
-                    isWeekend -> WeekendRed
-                    else -> Color.White.copy(alpha = 0.65f)
-                }
+                val bgColor by animateColorAsState(when { isSelected && isWeekend -> WeekendRed; isSelected -> Color.White; isWeekend -> WeekendRed.copy(alpha = 0.14f); else -> SurfaceCard }, label = "dayBg")
+                val borderColor = when { isSelected && isWeekend -> WeekendRed; isSelected -> Color.White; isWeekend -> WeekendRed.copy(alpha = 0.45f); else -> Hairline }
+                val txtColor by animateColorAsState(when { isSelected && isWeekend -> Color.White; isSelected -> Color.Black; isWeekend -> WeekendRed; else -> TextSecondary }, label = "dayTxt")
+                val dotColor = when { isSelected && isWeekend -> Color.White; isSelected -> Color.Black; isWeekend -> WeekendRed; else -> Color.White.copy(alpha = 0.65f) }
 
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bgColor)
-                        .border(1.dp, borderColor, RoundedCornerShape(12.dp))
-                        .clickable { selectedDay = dayIdx },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    modifier = Modifier.weight(1f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(bgColor).border(1.dp, borderColor, RoundedCornerShape(12.dp)).clickable { selectedDay = dayIdx },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                 ) {
                     Text(label, color = txtColor, fontSize = 12.sp, fontWeight = if (isSelected || isWeekend) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false)
-                    if (isToday) {
-                        Spacer(Modifier.height(2.dp))
-                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(dotColor))
-                    }
+                    if (isToday) { Spacer(Modifier.height(2.dp)); Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(dotColor)) }
                 }
             }
         }
-
         Spacer(Modifier.height(10.dp))
         SectionTabBar(listOf("События", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
-
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (activeTab) {
                 0 -> ScheduleEventsTab(scheduleConfig, selectedDay) { scheduleConfig = it }
@@ -2557,7 +2496,6 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
             }
             Spacer(Modifier.height(8.dp))
         }
-
         Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
             Button(
                 onClick = {
@@ -2571,9 +2509,7 @@ private fun ScheduleWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-            ) {
-                Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-            }
+            ) { Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp) }
         }
     }
 }
@@ -2588,31 +2524,14 @@ private fun ReminderWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var notifGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
 
-    LaunchedEffect(reloadVersion) {
-        if (reloadVersion > 0) {
-            reminderConfig = ReminderWidgetRenderer.loadConfig(context)
-            nowMs = System.currentTimeMillis()
-        }
-    }
-
+    LaunchedEffect(reloadVersion) { if (reloadVersion > 0) { reminderConfig = ReminderWidgetRenderer.loadConfig(context); nowMs = System.currentTimeMillis() } }
     val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notifGranted = granted || hasNotificationPermission(context)
         if (notifGranted) Toast.makeText(context, "Пуш-уведомления включены", Toast.LENGTH_SHORT).show()
     }
+    LaunchedEffect(Unit) { while (true) { delay(15_000L); nowMs = System.currentTimeMillis(); ReminderWidgetProvider.processDueReminders(context); reminderConfig = ReminderWidgetRenderer.loadConfig(context) } }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(15_000L)
-            nowMs = System.currentTimeMillis()
-            ReminderWidgetProvider.processDueReminders(context)
-            reminderConfig = ReminderWidgetRenderer.loadConfig(context)
-        }
-    }
-
-    val previewBitmap = remember(reminderConfig, nowMs) {
-        ReminderWidgetRenderer.render(context, 900, 360, reminderConfig, 1f, nowMs)
-    }
-
+    val previewBitmap = remember(reminderConfig, nowMs) { ReminderWidgetRenderer.render(context, 900, 360, reminderConfig, 1f, nowMs) }
     fun persistAndSync(updated: ReminderWidgetConfig) {
         reminderConfig = updated
         ReminderWidgetRenderer.saveConfig(context, updated)
@@ -2622,40 +2541,24 @@ private fun ReminderWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(176.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
             GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
             Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета напоминаний", modifier = Modifier.fillMaxSize().padding(12.dp), contentScale = ContentScale.Fit)
         }
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notifGranted) {
             Spacer(Modifier.height(10.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(StatusAmber.copy(alpha = 0.12f))
-                    .border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .clickable { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StatusAmber.copy(alpha = 0.12f)).border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .clickable { notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Разрешите пуш-уведомления для напоминаний", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Text("Включить", color = StatusAmber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
             }
         }
-
         Spacer(Modifier.height(10.dp))
         SectionTabBar(listOf("Список", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
-
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (activeTab) {
                 0 -> ReminderListTab(reminderConfig, nowMs) { persistAndSync(it) }
@@ -2673,7 +2576,6 @@ private fun ReminderWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
             }
             Spacer(Modifier.height(8.dp))
         }
-
         Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
             Button(
                 onClick = {
@@ -2685,9 +2587,7 @@ private fun ReminderWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-            ) {
-                Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-            }
+            ) { Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp) }
         }
     }
 }
@@ -2712,7 +2612,6 @@ private fun ChecklistWidgetSection(
             }
         )
     }
-
     LaunchedEffect(placedIds) {
         if (placedIds.isEmpty()) activeWidgetId = ChecklistWidgetRenderer.DEFAULT_WIDGET_ID
         else if (activeWidgetId !in placedIds) activeWidgetId = placedIds.first()
@@ -2720,57 +2619,30 @@ private fun ChecklistWidgetSection(
 
     var config by remember(activeWidgetId, reloadVersion) { mutableStateOf(ChecklistWidgetRenderer.loadConfig(context, activeWidgetId)) }
     var activeTab by remember { mutableIntStateOf(0) }
-
-    val previewBitmap = remember(config) {
-        ChecklistWidgetRenderer.render(context, 900, 560, 270f, 168f, config)
-    }
+    val previewBitmap = remember(config) { ChecklistWidgetRenderer.render(context, 900, 560, 270f, 168f, config) }
 
     fun persistAndSync(updated: ChecklistWidgetConfig) {
         config = updated
         ChecklistWidgetRenderer.saveConfig(context, updated, activeWidgetId)
-        if (activeWidgetId <= 0) ChecklistWidgetProvider.updateAll(context)
-        else ChecklistWidgetProvider.updateWidgetById(context, activeWidgetId)
+        if (activeWidgetId <= 0) ChecklistWidgetProvider.updateAll(context) else ChecklistWidgetProvider.updateWidgetById(context, activeWidgetId)
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(194.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().height(194.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
             GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
             Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета чек-листа", modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
         }
-
         if (placedIds.size > 1) {
             Spacer(Modifier.height(8.dp))
-            MultiWidgetInstanceBar(
-                placedIds = placedIds,
-                selectedId = activeWidgetId,
-                labelForId = { idx, id ->
-                    val title = ChecklistWidgetRenderer.loadConfig(context, id).title.trim()
-                    if (title.isNotEmpty()) "${idx + 1}. $title" else "Чек-лист ${idx + 1}"
-                },
-                onSelect = { activeWidgetId = it }
-            )
+            MultiWidgetInstanceBar(placedIds, activeWidgetId, { idx, id -> val t = ChecklistWidgetRenderer.loadConfig(context, id).title.trim(); if (t.isNotEmpty()) "${idx + 1}. $t" else "Чек-лист ${idx + 1}" }, { activeWidgetId = it })
         }
-
         Spacer(Modifier.height(10.dp))
         SectionTabBar(listOf("Задачи", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
-
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (activeTab) {
                 0 -> ChecklistTasksTab(config, { config = it }, { persistAndSync(it) })
-                1 -> SingleCyrillicFontTab(
-                    config.fontId, config.fontWeight, config.fontItalic, "Задача",
-                    { config = config.copy(fontId = it) },
-                    { config = config.copy(fontWeight = it) },
-                    { config = config.copy(fontItalic = it) }
-                )
+                1 -> SingleCyrillicFontTab(config.fontId, config.fontWeight, config.fontItalic, "Задача", { config = config.copy(fontId = it) }, { config = config.copy(fontWeight = it) }, { config = config.copy(fontItalic = it) })
                 2 -> ChecklistStyleTab(config, { config = it }) {
                     ChecklistWidgetRenderer.saveConfig(context, config, activeWidgetId)
                     applyUnifiedGlassStyle(
@@ -2784,7 +2656,6 @@ private fun ChecklistWidgetSection(
             }
             Spacer(Modifier.height(8.dp))
         }
-
         Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
             Button(
                 onClick = {
@@ -2796,9 +2667,7 @@ private fun ChecklistWidgetSection(
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-            ) {
-                Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-            }
+            ) { Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp) }
         }
     }
 }
@@ -2823,7 +2692,6 @@ private fun CountdownWidgetSection(
             }
         )
     }
-
     LaunchedEffect(placedIds) {
         if (placedIds.isEmpty()) activeWidgetId = CountdownWidgetRenderer.DEFAULT_WIDGET_ID
         else if (activeWidgetId !in placedIds) activeWidgetId = placedIds.first()
@@ -2831,42 +2699,20 @@ private fun CountdownWidgetSection(
 
     var config by remember(activeWidgetId, reloadVersion) { mutableStateOf(CountdownWidgetRenderer.loadConfig(context, activeWidgetId)) }
     var activeTab by remember { mutableIntStateOf(0) }
-
-    val previewBitmap = remember(config) {
-        CountdownWidgetRenderer.render(context, 900, 520, config, 1f)
-    }
+    val previewBitmap = remember(config) { CountdownWidgetRenderer.render(context, 900, 520, config, 1f) }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(194.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (config.showGlassBg) GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
-            else TransparencyGrid(modifier = Modifier.fillMaxSize())
+        Box(modifier = Modifier.fillMaxWidth().height(194.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
+            if (config.showGlassBg) GlassPreviewBackdrop(modifier = Modifier.fillMaxSize()) else TransparencyGrid(modifier = Modifier.fillMaxSize())
             Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета обратного отсчёта", modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
         }
-
         if (placedIds.size > 1) {
             Spacer(Modifier.height(8.dp))
-            MultiWidgetInstanceBar(
-                placedIds = placedIds,
-                selectedId = activeWidgetId,
-                labelForId = { idx, id ->
-                    val title = CountdownWidgetRenderer.loadConfig(context, id).title.trim()
-                    if (title.isNotEmpty()) "${idx + 1}. $title" else "Отсчёт ${idx + 1}"
-                },
-                onSelect = { activeWidgetId = it }
-            )
+            MultiWidgetInstanceBar(placedIds, activeWidgetId, { idx, id -> val t = CountdownWidgetRenderer.loadConfig(context, id).title.trim(); if (t.isNotEmpty()) "${idx + 1}. $t" else "Отсчёт ${idx + 1}" }, { activeWidgetId = it })
         }
-
         Spacer(Modifier.height(10.dp))
         SectionTabBar(listOf("Событие", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
-
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (activeTab) {
                 0 -> CountdownEventTab(config) { config = it }
@@ -2884,13 +2730,11 @@ private fun CountdownWidgetSection(
             }
             Spacer(Modifier.height(8.dp))
         }
-
         Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
             Button(
                 onClick = {
                     CountdownWidgetRenderer.saveConfig(context, config, activeWidgetId)
-                    if (activeWidgetId <= 0) CountdownWidgetProvider.updateAll(context)
-                    else CountdownWidgetProvider.updateWidgetById(context, activeWidgetId)
+                    if (activeWidgetId <= 0) CountdownWidgetProvider.updateAll(context) else CountdownWidgetProvider.updateWidgetById(context, activeWidgetId)
                     val msg = if (CountdownWidgetProvider.hasActiveWidgets(context)) "Виджет отсчёта обновлён" else "Сохранено! Добавь виджет «Basic Widget — Отсчёт» на рабочий стол"
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                 },
@@ -2898,9 +2742,7 @@ private fun CountdownWidgetSection(
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-            ) {
-                Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-            }
+            ) { Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp) }
         }
     }
 }
@@ -2912,7 +2754,6 @@ private fun CalendarWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
     val context = LocalContext.current
     var config by remember { mutableStateOf(CalendarWidgetRenderer.loadConfig(context)) }
     var activeTab by remember { mutableIntStateOf(0) }
-
     LaunchedEffect(reloadVersion) { if (reloadVersion > 0) config = CalendarWidgetRenderer.loadConfig(context) }
 
     val targetCal = remember(config.monthOffset) { CalendarWidgetRenderer.getTargetMonthCalendar(config.monthOffset) }
@@ -2920,56 +2761,30 @@ private fun CalendarWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
     val previewBitmap = remember(config, reloadVersion) { CalendarWidgetRenderer.render(context, 900, 680, 280f, 212f, config) }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(206.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().height(206.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
             GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
             Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета календаря", modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
         }
-
         Spacer(Modifier.height(10.dp))
-
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                    .clickable { config = config.copy(monthOffset = (config.monthOffset - 1).coerceIn(-120, 120)) },
-                contentAlignment = Alignment.Center
-            ) { Text("‹", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium) }
-
-            Box(
-                modifier = Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceCard)
-                    .border(1.dp, if (config.monthOffset != 0) Color(config.accentColor).copy(alpha = 0.45f) else Hairline, RoundedCornerShape(12.dp))
-                    .clickable { if (config.monthOffset != 0) config = config.copy(monthOffset = 0) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(if (config.monthOffset == 0) monthTitle else "$monthTitle · Сегодня", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(12.dp)).clickable { config = config.copy(monthOffset = (config.monthOffset - 1).coerceIn(-120, 120)) }, contentAlignment = Alignment.Center) {
+                Text("‹", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium)
             }
-
             Box(
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                    .clickable { config = config.copy(monthOffset = (config.monthOffset + 1).coerceIn(-120, 120)) },
+                modifier = Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceCard).border(1.dp, if (config.monthOffset != 0) Color(config.accentColor).copy(alpha = 0.45f) else Hairline, RoundedCornerShape(12.dp)).clickable { if (config.monthOffset != 0) config = config.copy(monthOffset = 0) },
                 contentAlignment = Alignment.Center
-            ) { Text("›", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium) }
+            ) { Text(if (config.monthOffset == 0) monthTitle else "$monthTitle · Сегодня", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Box(modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(12.dp)).clickable { config = config.copy(monthOffset = (config.monthOffset + 1).coerceIn(-120, 120)) }, contentAlignment = Alignment.Center) {
+                Text("›", color = TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+            }
         }
-
         Spacer(Modifier.height(10.dp))
         SectionTabBar(listOf("Опции", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
-
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (activeTab) {
                 0 -> CalendarOptionsTab(config) { config = it }
-                1 -> SingleCyrillicFontTab(
-                    config.fontId, config.fontWeight, config.fontItalic, "31 дек",
-                    { config = config.copy(fontId = it) },
-                    { config = config.copy(fontWeight = it) },
-                    { config = config.copy(fontItalic = it) }
-                )
+                1 -> SingleCyrillicFontTab(config.fontId, config.fontWeight, config.fontItalic, "31 дек", { config = config.copy(fontId = it) }, { config = config.copy(fontWeight = it) }, { config = config.copy(fontItalic = it) })
                 2 -> CalendarStyleTab(config, { config = it }) {
                     CalendarWidgetRenderer.saveConfig(context, config)
                     applyUnifiedGlassStyle(
@@ -2983,7 +2798,6 @@ private fun CalendarWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
             }
             Spacer(Modifier.height(8.dp))
         }
-
         Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
             Button(
                 onClick = {
@@ -2996,9 +2810,7 @@ private fun CalendarWidgetSection(modifier: Modifier = Modifier, reloadVersion: 
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-            ) {
-                Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-            }
+            ) { Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp) }
         }
     }
 }
@@ -3016,10 +2828,7 @@ private fun BatteryWidgetSection(modifier: Modifier = Modifier, reloadVersion: I
     val btPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         btGranted = granted || BatteryWidgetRenderer.hasBluetoothPermission(context)
         refreshTrigger++
-        if (btGranted) {
-            BatteryWidgetProvider.updateAll(context)
-            Toast.makeText(context, "Доступ к Bluetooth-устройствам включён", Toast.LENGTH_SHORT).show()
-        }
+        if (btGranted) { BatteryWidgetProvider.updateAll(context); Toast.makeText(context, "Доступ к Bluetooth-устройствам включён", Toast.LENGTH_SHORT).show() }
     }
 
     LaunchedEffect(reloadVersion) { if (reloadVersion > 0) { config = BatteryWidgetRenderer.loadConfig(context); refreshTrigger++ } }
@@ -3029,50 +2838,28 @@ private fun BatteryWidgetSection(modifier: Modifier = Modifier, reloadVersion: I
     val previewBitmap = remember(config, detectedDevices) { BatteryWidgetRenderer.render(context, 900, 420, config, 1f, detectedDevices) }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(184.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            if (config.showGlassBg) GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
-            else TransparencyGrid(modifier = Modifier.fillMaxSize())
+        Box(modifier = Modifier.fillMaxWidth().height(184.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
+            if (config.showGlassBg) GlassPreviewBackdrop(modifier = Modifier.fillMaxSize()) else TransparencyGrid(modifier = Modifier.fillMaxSize())
             Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр виджета заряда", modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
         }
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && config.showBluetooth && !btGranted) {
             Spacer(Modifier.height(10.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(StatusAmber.copy(alpha = 0.12f))
-                    .border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .clickable { btPermLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StatusAmber.copy(alpha = 0.12f)).border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .clickable { btPermLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Разрешите доступ к Bluetooth для наушников и часов", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Text("Включить", color = StatusAmber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
             }
         }
-
         Spacer(Modifier.height(10.dp))
         SectionTabBar(listOf("Устройства", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
-
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (activeTab) {
                 0 -> BatteryDevicesTab(config, detectedDevices, { config = it }, { refreshTrigger++ })
-                1 -> SingleCyrillicFontTab(
-                    config.fontId, config.fontWeight, config.fontItalic, "85%",
-                    { config = config.copy(fontId = it) },
-                    { config = config.copy(fontWeight = it) },
-                    { config = config.copy(fontItalic = it) }
-                )
+                1 -> SingleCyrillicFontTab(config.fontId, config.fontWeight, config.fontItalic, "85%", { config = config.copy(fontId = it) }, { config = config.copy(fontWeight = it) }, { config = config.copy(fontItalic = it) })
                 2 -> BatteryStyleTab(config, { config = it }) {
                     BatteryWidgetRenderer.saveConfig(context, config)
                     applyUnifiedGlassStyle(
@@ -3086,7 +2873,6 @@ private fun BatteryWidgetSection(modifier: Modifier = Modifier, reloadVersion: I
             }
             Spacer(Modifier.height(8.dp))
         }
-
         Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
             Button(
                 onClick = {
@@ -3099,9 +2885,7 @@ private fun BatteryWidgetSection(modifier: Modifier = Modifier, reloadVersion: I
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-            ) {
-                Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-            }
+            ) { Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp) }
         }
     }
 }
@@ -3126,57 +2910,31 @@ private fun MusicWidgetSection(modifier: Modifier = Modifier, reloadVersion: Int
         }
     }
 
-    val previewBitmap = remember(config, trackState, refreshTrigger) {
-        MusicWidgetRenderer.render(context, 900, 380, config, 1f, trackState, isPreviewMode = true)
-    }
+    val previewBitmap = remember(config, trackState, refreshTrigger) { MusicWidgetRenderer.render(context, 900, 380, config, 1f, trackState, isPreviewMode = true) }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(176.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(26.dp)).border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(26.dp)), contentAlignment = Alignment.Center) {
             GlassPreviewBackdrop(modifier = Modifier.fillMaxSize())
             Image(bitmap = previewBitmap.asImageBitmap(), contentDescription = "Предпросмотр музыкального мини-плеера", modifier = Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
         }
-
         if (!hasAccess) {
             Spacer(Modifier.height(10.dp))
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(StatusAmber.copy(alpha = 0.12f))
-                    .border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                    .clickable { try { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Throwable) {} }
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(StatusAmber.copy(alpha = 0.12f)).border(1.dp, StatusAmber.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .clickable { try { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: Throwable) {} }.padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Включите «Доступ к уведомлениям» для Basic Widget", color = TextPrimary, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 Text("Открыть", color = StatusAmber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp))
             }
         }
-
         Spacer(Modifier.height(10.dp))
         SectionTabBar(listOf("Плеер", "Шрифт", "Стиль"), activeTab) { activeTab = it }
         Spacer(Modifier.height(12.dp))
-
         Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when (activeTab) {
-                0 -> MusicOptionsTab(config, trackState, { config = it }) { cmd ->
-                    MusicNotificationListener.sendMediaCommand(context, cmd)
-                    refreshTrigger++
-                }
-                1 -> SingleCyrillicFontTab(
-                    config.fontId, config.fontWeight, config.fontItalic, "Трек",
-                    { config = config.copy(fontId = it) },
-                    { config = config.copy(fontWeight = it) },
-                    { config = config.copy(fontItalic = it) }
-                )
+                0 -> MusicOptionsTab(config, trackState, { config = it }) { cmd -> MusicNotificationListener.sendMediaCommand(context, cmd); refreshTrigger++ }
+                1 -> SingleCyrillicFontTab(config.fontId, config.fontWeight, config.fontItalic, "Трек", { config = config.copy(fontId = it) }, { config = config.copy(fontWeight = it) }, { config = config.copy(fontItalic = it) })
                 2 -> MusicStyleTab(config, { config = it }) {
                     MusicWidgetRenderer.saveConfig(context, config)
                     applyUnifiedGlassStyle(
@@ -3190,7 +2948,6 @@ private fun MusicWidgetSection(modifier: Modifier = Modifier, reloadVersion: Int
             }
             Spacer(Modifier.height(8.dp))
         }
-
         Box(modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 14.dp)) {
             Button(
                 onClick = {
@@ -3203,9 +2960,7 @@ private fun MusicWidgetSection(modifier: Modifier = Modifier, reloadVersion: Int
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
-            ) {
-                Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
-            }
+            ) { Text("Применить к виджету", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp) }
         }
     }
 }
@@ -3260,9 +3015,7 @@ private fun MusicOptionsTab(config: MusicWidgetConfig, trackState: MusicTrackSta
         }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
         MinimalSwitchRow("Показывать обложку трека", config.showCover) { onUpdate(config.copy(showCover = it)) }
-        if (config.showCover) {
-            MinimalSlider("Скругление обложки", "${config.coverRadiusDp.roundToInt()} dp", config.coverRadiusDp, 4f..32f) { onUpdate(config.copy(coverRadiusDp = it)) }
-        }
+        if (config.showCover) MinimalSlider("Скругление обложки", "${config.coverRadiusDp.roundToInt()} dp", config.coverRadiusDp, 4f..32f) { onUpdate(config.copy(coverRadiusDp = it)) }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
         MinimalSwitchRow("Адаптивный цвет стекла под обложку", config.adaptiveColor) { onUpdate(config.copy(adaptiveColor = it)) }
     }
@@ -3308,7 +3061,6 @@ private fun BatteryDevicesTab(config: BatteryWidgetConfig, devices: List<Battery
         MinimalSwitchRow("Показывать Bluetooth-устройства", config.showBluetooth) { onUpdate(config.copy(showBluetooth = it)) }
         if (config.style == "rings") MinimalSwitchRow("Названия под кольцами", config.showDeviceNames) { onUpdate(config.copy(showDeviceNames = it)) }
     }
-
     MinimalSection {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Найденные устройства (${devices.size})", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -3324,23 +3076,16 @@ private fun BatteryDevicesTab(config: BatteryWidgetConfig, devices: List<Battery
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(dev.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(badge, color = TextMuted, fontSize = 11.sp)
                     }
                     Text(
-                        text = if (dev.level >= 0) "${dev.level}%" else "Подкл.",
-                        color = when {
-                            dev.isCharging -> StatusGreen
-                            dev.level in 0..20 -> DangerTint
-                            dev.level in 21..45 -> StatusAmber
-                            else -> StatusGreen
-                        },
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                        if (dev.level >= 0) "${dev.level}%" else "Подкл.",
+                        color = when { dev.isCharging -> StatusGreen; dev.level in 0..20 -> DangerTint; dev.level in 21..45 -> StatusAmber; else -> StatusGreen },
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -3412,20 +3157,16 @@ private fun SingleCyrillicFontTab(
                             .background(if (selected) Color.White else SurfaceCard)
                             .border(1.dp, if (selected) Color.White else Hairline, RoundedCornerShape(18.dp))
                             .clickable { onSelectFont(preset.id) }.padding(horizontal = 6.dp, vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             Text(
-                                text = sampleText,
-                                fontFamily = fontFamily,
+                                sampleText, fontFamily = fontFamily,
                                 fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
                                 fontWeight = if (resolved.needsFakeBold) FontWeight.Bold else FontWeight.Normal,
                                 color = if (selected) Color.Black else TextPrimary,
                                 fontSize = if (preset.id in listOf("unbounded", "jetbrains", "ibmplex", "firacode", "russo")) 14.sp else 17.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip
+                                maxLines = 1, softWrap = false, overflow = TextOverflow.Clip
                             )
                         }
                         Text(preset.title, color = if (selected) Color.Black.copy(alpha = 0.65f) else TextMuted, fontSize = 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -3446,7 +3187,6 @@ private fun ChecklistTasksTab(config: ChecklistWidgetConfig, onUpdate: (Checklis
         Text("Заголовок списка", color = TextSecondary, fontSize = 12.sp)
         MinimalTextInput(config.title, "Задачи", Modifier.fillMaxWidth()) { onUpdate(config.copy(title = it)) }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
-
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             MinimalTextInput(draftTask, "Новая задача…", Modifier.weight(1f)) { draftTask = it }
             Box(
@@ -3461,13 +3201,11 @@ private fun ChecklistTasksTab(config: ChecklistWidgetConfig, onUpdate: (Checklis
                 contentAlignment = Alignment.Center
             ) { Text("+", color = Color.Black, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }
         }
-
         val doneCount = config.items.count { it.done }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Пункты (${config.items.size} / ${ChecklistWidgetRenderer.MAX_VISIBLE_ITEMS})", color = TextSecondary, fontSize = 12.sp)
             if (doneCount > 0) Text("Выполнено: $doneCount", color = StatusGreen, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
-
         if (config.items.isEmpty()) {
             Text("Добавьте первую задачу сверху — на рабочем столе её можно будет отмечать галочкой в одно касание.", color = TextMuted, fontSize = 12.sp, lineHeight = 17.sp)
         } else {
@@ -3477,8 +3215,7 @@ private fun ChecklistTasksTab(config: ChecklistWidgetConfig, onUpdate: (Checklis
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(13.dp))
                             .clickable { onPersist(config.copy(items = config.items.map { if (it.id == item.id) it.copy(done = !it.done) else it })) }
                             .padding(horizontal = 11.dp, vertical = 9.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier.size(22.dp).clip(CircleShape)
@@ -3486,17 +3223,7 @@ private fun ChecklistTasksTab(config: ChecklistWidgetConfig, onUpdate: (Checklis
                                 .border(1.6.dp, if (item.done) Color(config.accentColor) else TextSecondary, CircleShape),
                             contentAlignment = Alignment.Center
                         ) { if (item.done) Text("✓", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-
-                        Text(
-                            text = item.text,
-                            color = if (item.done) TextMuted else TextPrimary,
-                            fontSize = 13.sp,
-                            textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-
+                        Text(item.text, color = if (item.done) TextMuted else TextPrimary, fontSize = 13.sp, textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         Box(
                             modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(9.dp))
                                 .clickable { onPersist(config.copy(items = config.items.filterNot { it.id == item.id })) },
@@ -3506,19 +3233,14 @@ private fun ChecklistTasksTab(config: ChecklistWidgetConfig, onUpdate: (Checklis
                 }
             }
         }
-
         if (doneCount > 0) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(11.dp))
-                        .clickable { onPersist(config.copy(items = config.items.map { it.copy(done = false) })) }.padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text("Снять галочки", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
-                Box(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(DangerTint.copy(alpha = 0.1f)).border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(11.dp))
-                        .clickable { onPersist(config.copy(items = config.items.filterNot { it.done })) }.padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text("Удалить готовые", color = DangerTint, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(11.dp)).clickable { onPersist(config.copy(items = config.items.map { it.copy(done = false) })) }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text("Снять галочки", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
+                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(DangerTint.copy(alpha = 0.1f)).border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(11.dp)).clickable { onPersist(config.copy(items = config.items.filterNot { it.done })) }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text("Удалить готовые", color = DangerTint, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
@@ -3547,7 +3269,6 @@ private fun ChecklistStyleTab(config: ChecklistWidgetConfig, onUpdate: (Checklis
 private fun CountdownEventTab(config: CountdownWidgetConfig, onUpdate: (CountdownWidgetConfig) -> Unit) {
     val context = LocalContext.current
     val info = remember(config.targetDateMs, config.mode) { CountdownWidgetRenderer.computeDisplayInfo(config) }
-
     MinimalSection {
         Text("Название события", color = TextSecondary, fontSize = 12.sp)
         MinimalTextInput(config.title, "Например: Отпуск, Экзамен, Вместе", Modifier.fillMaxWidth()) { onUpdate(config.copy(title = it)) }
@@ -3555,13 +3276,9 @@ private fun CountdownEventTab(config: CountdownWidgetConfig, onUpdate: (Countdow
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("until" to "До события", "since" to "С события").forEach { (modeId, label) ->
                 val active = config.mode == modeId
-                Box(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (active) Color.White else SurfaceElevated)
-                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp))
-                        .clickable { onUpdate(config.copy(mode = modeId)) }.padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium) }
+                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp)).clickable { onUpdate(config.copy(mode = modeId)) }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                }
             }
         }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
@@ -3571,17 +3288,13 @@ private fun CountdownEventTab(config: CountdownWidgetConfig, onUpdate: (Countdow
                 Text("${CountdownWidgetRenderer.formatDateShort(config.targetDateMs)} · ${info.numberText} (${info.subtitleText})", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
             Box(
-                modifier = Modifier.clip(RoundedCornerShape(11.dp)).background(Color.White)
-                    .clickable {
-                        val cal = Calendar.getInstance().apply { timeInMillis = config.targetDateMs }
-                        DatePickerDialog(context, { _, y, m, d ->
-                            val picked = Calendar.getInstance().apply {
-                                set(y, m, d, 12, 0, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }.timeInMillis
-                            onUpdate(config.copy(targetDateMs = picked))
-                        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-                    }.padding(horizontal = 12.dp, vertical = 8.dp)
+                modifier = Modifier.clip(RoundedCornerShape(11.dp)).background(Color.White).clickable {
+                    val cal = Calendar.getInstance().apply { timeInMillis = config.targetDateMs }
+                    DatePickerDialog(context, { _, y, m, d ->
+                        val picked = Calendar.getInstance().apply { set(y, m, d, 12, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+                        onUpdate(config.copy(targetDateMs = picked))
+                    }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                }.padding(horizontal = 12.dp, vertical = 8.dp)
             ) { Text("Выбрать", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
         }
         MinimalSwitchRow("Показывать дату в подписи", config.showTargetDate) { onUpdate(config.copy(showTargetDate = it)) }
@@ -3598,30 +3311,22 @@ private fun CountdownFontTab(config: CountdownWidgetConfig, onUpdate: (Countdown
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(false to "Цифра (48)", true to "Подпись (24)").forEach { (isLbl, title) ->
                 val active = editingLabel == isLbl
-                Box(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (active) Color.White else SurfaceElevated)
-                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp))
-                        .clickable { editingLabel = isLbl }.padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text(title, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium) }
+                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp)).clickable { editingLabel = isLbl }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text(title, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                }
             }
         }
     }
 
     if (!editingLabel) {
-        val filtered = remember(selectedCategory) {
-            if (selectedCategory == "Все") WidgetRenderer.FONT_PRESETS else WidgetRenderer.FONT_PRESETS.filter { it.category == selectedCategory }
-        }
+        val filtered = remember(selectedCategory) { if (selectedCategory == "Все") WidgetRenderer.FONT_PRESETS else WidgetRenderer.FONT_PRESETS.filter { it.category == selectedCategory } }
         val rows = remember(filtered) { filtered.chunked(3) }
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             WidgetRenderer.FONT_CATEGORIES.forEach { category ->
                 val active = selectedCategory == category
-                Box(
-                    modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceCard)
-                        .border(1.dp, if (active) Color.White else Hairline, CircleShape)
-                        .clickable { selectedCategory = category }.padding(horizontal = 12.dp, vertical = 6.dp)
-                ) { Text(category, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium) }
+                Box(modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceCard).border(1.dp, if (active) Color.White else Hairline, CircleShape).clickable { selectedCategory = category }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text(category, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -3631,16 +3336,11 @@ private fun CountdownFontTab(config: CountdownWidgetConfig, onUpdate: (Countdown
                         val selected = config.numberFontId == preset.id
                         val fontFamily = remember(preset.id) { FontFamily(WidgetRenderer.loadTypeface(context, preset.id)) }
                         Column(
-                            modifier = Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(18.dp))
-                                .background(if (selected) Color.White else SurfaceCard)
-                                .border(1.dp, if (selected) Color.White else Hairline, RoundedCornerShape(18.dp))
+                            modifier = Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(18.dp)).background(if (selected) Color.White else SurfaceCard).border(1.dp, if (selected) Color.White else Hairline, RoundedCornerShape(18.dp))
                                 .clickable { onUpdate(config.copy(numberFontId = preset.id)) }.padding(horizontal = 6.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                Text("24", fontFamily = fontFamily, color = if (selected) Color.Black else TextPrimary, fontSize = if (preset.compactPreview) 18.sp else 25.sp, maxLines = 1)
-                            }
+                            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) { Text("24", fontFamily = fontFamily, color = if (selected) Color.Black else TextPrimary, fontSize = if (preset.compactPreview) 18.sp else 25.sp, maxLines = 1) }
                             Text(preset.title, color = if (selected) Color.Black.copy(alpha = 0.65f) else TextMuted, fontSize = 10.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -3649,12 +3349,7 @@ private fun CountdownFontTab(config: CountdownWidgetConfig, onUpdate: (Countdown
             }
         }
     } else {
-        SingleCyrillicFontTab(
-            config.labelFontId, config.labelWeight, config.labelItalic, "Дней",
-            { onUpdate(config.copy(labelFontId = it)) },
-            { onUpdate(config.copy(labelWeight = it)) },
-            { onUpdate(config.copy(labelItalic = it)) }
-        )
+        SingleCyrillicFontTab(config.labelFontId, config.labelWeight, config.labelItalic, "Дней", { onUpdate(config.copy(labelFontId = it)) }, { onUpdate(config.copy(labelWeight = it)) }, { onUpdate(config.copy(labelItalic = it)) })
     }
 }
 
@@ -3718,68 +3413,54 @@ private fun ReminderListTab(config: ReminderWidgetConfig, nowMs: Long, onPersist
         Text("Новое напоминание", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         MinimalTextInput(draftTitle, "Событие", Modifier.fillMaxWidth()) { draftTitle = it }
         MinimalTextInput(draftNotifyText, "Текст пуш-уведомления (напр. Пей воду)", Modifier.fillMaxWidth()) { draftNotifyText = it }
-
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 modifier = Modifier.weight(1.25f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                    .clickable { DatePickerDialog(context, { _, y, m, d -> selYear = y; selMonth = m; selDay = d }, selYear, selMonth, selDay).show() }
-                    .padding(horizontal = 12.dp),
+                    .clickable { DatePickerDialog(context, { _, y, m, d -> selYear = y; selMonth = m; selDay = d }, selYear, selMonth, selDay).show() }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart
             ) { Text("Дата: $dateDisplay", color = TextPrimary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-
             Box(
                 modifier = Modifier.weight(0.85f).height(42.dp).clip(RoundedCornerShape(12.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(12.dp))
-                    .clickable { TimePickerDialog(context, { _, h, min -> selHour = h; selMinute = min }, selHour, selMinute, true).show() }
-                    .padding(horizontal = 12.dp),
+                    .clickable { TimePickerDialog(context, { _, h, min -> selHour = h; selMinute = min }, selHour, selMinute, true).show() }.padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center
             ) { Text("Время: $timeDisplay", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1) }
         }
-
         Text("Повтор", color = TextSecondary, fontSize = 12.sp)
         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ReminderWidgetRenderer.REPEAT_MODES.forEach { (modeId, label) ->
                 val active = draftRepeatMode == modeId
-                Box(
-                    modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceElevated)
-                        .border(1.dp, if (active) Color.White else Hairline, CircleShape)
-                        .clickable { draftRepeatMode = modeId }.padding(horizontal = 12.dp, vertical = 6.dp)
-                ) { Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1) }
+                Box(modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, CircleShape).clickable { draftRepeatMode = modeId }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                }
             }
         }
-
         if (draftRepeatMode == "interval") {
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Интервал:", color = TextSecondary, fontSize = 12.sp)
                 listOf(1, 2, 3, 4, 6, 8, 12).forEach { hrs ->
                     val active = draftIntervalHours == hrs
-                    Box(
-                        modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceElevated)
-                            .border(1.dp, if (active) Color.White else Hairline, CircleShape)
-                            .clickable { draftIntervalHours = hrs }.padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) { Text("$hrs ч", color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium) }
+                    Box(modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, CircleShape).clickable { draftIntervalHours = hrs }.padding(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text("$hrs ч", color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                    }
                 }
             }
             MinimalSwitchRow("Тихая ночь (23:00–08:00)", draftQuietNight) { draftQuietNight = it }
         }
-
         Box(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White)
-                .clickable {
-                    val cleanTitle = draftTitle.trim()
-                    if (cleanTitle.isEmpty()) { Toast.makeText(context, "Введите название события", Toast.LENGTH_SHORT).show(); return@clickable }
-                    val nowCheck = System.currentTimeMillis()
-                    val candidateItem = ReminderItem(nowCheck, cleanTitle, draftNotifyText.trim(), selectedTriggerMs, false, draftRepeatMode, draftIntervalHours, draftQuietNight)
-                    val finalTriggerMs = if (selectedTriggerMs <= nowCheck) {
-                        if (draftRepeatMode != "none") {
-                            ReminderWidgetRenderer.computeNextOccurrence(candidateItem, nowCheck)
-                                ?: run { Toast.makeText(context, "Выберите будущее время", Toast.LENGTH_SHORT).show(); return@clickable }
-                        } else { Toast.makeText(context, "Выберите будущее время", Toast.LENGTH_SHORT).show(); return@clickable }
-                    } else selectedTriggerMs
-                    onPersist(config.copy(items = (config.items + candidateItem.copy(triggerAtMs = finalTriggerMs)).sortedBy { it.triggerAtMs }))
-                    draftTitle = ""
-                    draftNotifyText = ""
-                    Toast.makeText(context, "Напоминание добавлено", Toast.LENGTH_SHORT).show()
-                }.padding(vertical = 11.dp),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).clickable {
+                val cleanTitle = draftTitle.trim()
+                if (cleanTitle.isEmpty()) { Toast.makeText(context, "Введите название события", Toast.LENGTH_SHORT).show(); return@clickable }
+                val nowCheck = System.currentTimeMillis()
+                val candidateItem = ReminderItem(nowCheck, cleanTitle, draftNotifyText.trim(), selectedTriggerMs, false, draftRepeatMode, draftIntervalHours, draftQuietNight)
+                val finalTriggerMs = if (selectedTriggerMs <= nowCheck) {
+                    if (draftRepeatMode != "none") ReminderWidgetRenderer.computeNextOccurrence(candidateItem, nowCheck) ?: run { Toast.makeText(context, "Выберите будущее время", Toast.LENGTH_SHORT).show(); return@clickable }
+                    else { Toast.makeText(context, "Выберите будущее время", Toast.LENGTH_SHORT).show(); return@clickable }
+                } else selectedTriggerMs
+                onPersist(config.copy(items = (config.items + candidateItem.copy(triggerAtMs = finalTriggerMs)).sortedBy { it.triggerAtMs }))
+                draftTitle = ""
+                draftNotifyText = ""
+                Toast.makeText(context, "Напоминание добавлено", Toast.LENGTH_SHORT).show()
+            }.padding(vertical = 11.dp),
             contentAlignment = Alignment.Center
         ) { Text("+  Добавить напоминание", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
     }
@@ -3798,28 +3479,19 @@ private fun ReminderListTab(config: ReminderWidgetConfig, nowMs: Long, onPersist
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 upcoming.forEachIndexed { idx, item ->
                     Row(
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SurfaceElevated)
-                            .border(1.dp, if (idx == 0) Color.White.copy(alpha = 0.28f) else Hairline, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(SurfaceElevated).border(1.dp, if (idx == 0) Color.White.copy(alpha = 0.28f) else Hairline, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(item.title, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (item.notifyText.isNotBlank()) Text("Пуш: ${item.notifyText}", color = TextSecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${ReminderWidgetRenderer.formatEventDateLabel(item.triggerAtMs, nowMs)} · ${ReminderWidgetRenderer.formatEventTime(item.triggerAtMs)} (${ReminderWidgetRenderer.formatTimeRemaining(item.triggerAtMs, nowMs)})",
-                                color = if (idx == 0) StatusGreen else TextMuted,
-                                fontSize = 11.sp
-                            )
+                            Text("${ReminderWidgetRenderer.formatEventDateLabel(item.triggerAtMs, nowMs)} · ${ReminderWidgetRenderer.formatEventTime(item.triggerAtMs)} (${ReminderWidgetRenderer.formatTimeRemaining(item.triggerAtMs, nowMs)})", color = if (idx == 0) StatusGreen else TextMuted, fontSize = 11.sp)
                             if (item.repeatMode != "none") Text("↻ ${ReminderWidgetRenderer.formatRepeatLabel(item)}", color = TextSecondary, fontSize = 10.sp)
                         }
                         Spacer(Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(10.dp))
-                                .clickable { onPersist(config.copy(items = config.items.filterNot { it.id == item.id })) },
-                            contentAlignment = Alignment.Center
-                        ) { Text("×", color = TextSecondary, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
+                        Box(modifier = Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(10.dp)).clickable { onPersist(config.copy(items = config.items.filterNot { it.id == item.id })) }, contentAlignment = Alignment.Center) {
+                            Text("×", color = TextSecondary, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        }
                     }
                 }
             }
@@ -3841,24 +3513,20 @@ private fun ReminderFontTab(config: ReminderWidgetConfig, onUpdate: (ReminderWid
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(false to "Текст события", true to "Время и таймер").forEach { (isTime, label) ->
                 val active = editingTime == isTime
-                Box(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (active) Color.White else SurfaceElevated)
-                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp))
-                        .clickable { editingTime = isTime }.padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium) }
+                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp)).clickable { editingTime = isTime }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                }
             }
         }
     }
     SingleCyrillicFontTab(
-        fontId = if (editingTime) config.timeFontId else config.textFontId,
-        weight = if (editingTime) config.timeWeight else config.textWeight,
-        italic = if (editingTime) config.timeItalic else config.textItalic,
-        sampleText = if (editingTime) "18:30" else "Текст",
-        onSelectFont = { onUpdate(if (editingTime) config.copy(timeFontId = it) else config.copy(textFontId = it)) },
-        onSelectWeight = { onUpdate(if (editingTime) config.copy(timeWeight = it) else config.copy(textWeight = it)) },
-        onToggleItalic = { onUpdate(if (editingTime) config.copy(timeItalic = it) else config.copy(textItalic = it)) }
+        if (editingTime) config.timeFontId else config.textFontId,
+        if (editingTime) config.timeWeight else config.textWeight,
+        if (editingTime) config.timeItalic else config.textItalic,
+        if (editingTime) "18:30" else "Текст",
+        { onUpdate(if (editingTime) config.copy(timeFontId = it) else config.copy(textFontId = it)) },
+        { onUpdate(if (editingTime) config.copy(timeWeight = it) else config.copy(textWeight = it)) },
+        { onUpdate(if (editingTime) config.copy(timeItalic = it) else config.copy(textItalic = it)) }
     )
 }
 
@@ -3908,11 +3576,8 @@ private fun ScheduleEventsTab(config: ScheduleWidgetConfig, selectedDay: Int, on
                         Box(
                             modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(SurfaceElevated).border(1.dp, Hairline, RoundedCornerShape(10.dp))
                                 .clickable {
-                                    if (dayItems.size > 1) {
-                                        val updated = dayItems.toMutableList()
-                                        updated.removeAt(index)
-                                        onUpdate(config.withDayItems(selectedDay, updated))
-                                    } else onUpdate(config.withDayItems(selectedDay, listOf(ScheduleItem("", ""))))
+                                    if (dayItems.size > 1) { val updated = dayItems.toMutableList(); updated.removeAt(index); onUpdate(config.withDayItems(selectedDay, updated)) }
+                                    else onUpdate(config.withDayItems(selectedDay, listOf(ScheduleItem("", ""))))
                                 },
                             contentAlignment = Alignment.Center
                         ) { Text("×", color = TextSecondary, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
@@ -3921,18 +3586,11 @@ private fun ScheduleEventsTab(config: ScheduleWidgetConfig, selectedDay: Int, on
             }
         }
         Box(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(if (canAddMore) SurfaceElevated else SurfaceElevated.copy(alpha = 0.45f))
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (canAddMore) SurfaceElevated else SurfaceElevated.copy(alpha = 0.45f))
                 .border(1.dp, if (canAddMore) Color.White.copy(alpha = 0.16f) else Hairline, RoundedCornerShape(14.dp))
-                .clickable(enabled = canAddMore) {
-                    val updated = dayItems.toMutableList()
-                    updated.add(ScheduleItem("", ""))
-                    onUpdate(config.withDayItems(selectedDay, updated))
-                }.padding(vertical = 11.dp),
+                .clickable(enabled = canAddMore) { val updated = dayItems.toMutableList(); updated.add(ScheduleItem("", "")); onUpdate(config.withDayItems(selectedDay, updated)) }.padding(vertical = 11.dp),
             contentAlignment = Alignment.Center
-        ) {
-            Text(if (canAddMore) "+  Добавить строку" else "Достигнут предел (15 строк)", color = if (canAddMore) TextPrimary else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
+        ) { Text(if (canAddMore) "+  Добавить строку" else "Достигнут предел (15 строк)", color = if (canAddMore) TextPrimary else TextMuted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -3943,24 +3601,20 @@ private fun ScheduleFontTab(config: ScheduleWidgetConfig, onUpdate: (ScheduleWid
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(false to "Текст событий", true to "Время").forEach { (isTime, label) ->
                 val active = editingTime == isTime
-                Box(
-                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (active) Color.White else SurfaceElevated)
-                        .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp))
-                        .clickable { editingTime = isTime }.padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) { Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium) }
+                Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(12.dp)).clickable { editingTime = isTime }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                }
             }
         }
     }
     SingleCyrillicFontTab(
-        fontId = if (editingTime) config.timeFontId else config.textFontId,
-        weight = if (editingTime) config.timeWeight else config.textWeight,
-        italic = if (editingTime) config.timeItalic else config.textItalic,
-        sampleText = if (editingTime) "08:30" else "Текст",
-        onSelectFont = { onUpdate(if (editingTime) config.copy(timeFontId = it) else config.copy(textFontId = it)) },
-        onSelectWeight = { onUpdate(if (editingTime) config.copy(timeWeight = it) else config.copy(textWeight = it)) },
-        onToggleItalic = { onUpdate(if (editingTime) config.copy(timeItalic = it) else config.copy(textItalic = it)) }
+        if (editingTime) config.timeFontId else config.textFontId,
+        if (editingTime) config.timeWeight else config.textWeight,
+        if (editingTime) config.timeItalic else config.textItalic,
+        if (editingTime) "08:30" else "Текст",
+        { onUpdate(if (editingTime) config.copy(timeFontId = it) else config.copy(textFontId = it)) },
+        { onUpdate(if (editingTime) config.copy(timeWeight = it) else config.copy(textWeight = it)) },
+        { onUpdate(if (editingTime) config.copy(timeItalic = it) else config.copy(textItalic = it)) }
     )
 }
 
@@ -4003,10 +3657,7 @@ private fun MinimalTextInput(value: String, placeholder: String, modifier: Modif
     ) {
         if (value.isEmpty()) Text(placeholder, color = TextMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            cursorBrush = SolidColor(Color.White),
+            value = value, onValueChange = onValueChange, singleLine = true, cursorBrush = SolidColor(Color.White),
             textStyle = TextStyle(color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Normal),
             modifier = Modifier.fillMaxWidth()
         )
@@ -4016,11 +3667,9 @@ private fun MinimalTextInput(value: String, placeholder: String, modifier: Modif
 @Composable
 private fun OverlayPill(text: String, active: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.clip(CircleShape).background(Color(0xB80A0A0E))
-            .border(1.dp, if (active) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f), CircleShape)
+        modifier = Modifier.clip(CircleShape).background(Color(0xB80A0A0E)).border(1.dp, if (active) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f), CircleShape)
             .clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (active) Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color.White))
         Text(text, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -4042,23 +3691,17 @@ private fun TransparencyGrid(modifier: Modifier = Modifier) {
         val rows = ceil(size.height / cellPx).toInt()
         val darkA = Color(0xFF0E1016)
         val darkB = Color(0xFF171A24)
-        for (r in 0..rows) for (c in 0..cols) {
-            drawRect(if ((r + c) % 2 == 0) darkA else darkB, Offset(c * cellPx, r * cellPx), Size(cellPx, cellPx))
-        }
+        for (r in 0..rows) for (c in 0..cols) drawRect(if ((r + c) % 2 == 0) darkA else darkB, Offset(c * cellPx, r * cellPx), Size(cellPx, cellPx))
     }
 }
 
 @Composable
 private fun ActionPill(text: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier = modifier.clip(RoundedCornerShape(14.dp))
-            .background(if (active) Color.White else SurfaceCard)
-            .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(14.dp))
+        modifier = modifier.clip(RoundedCornerShape(14.dp)).background(if (active) Color.White else SurfaceCard).border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
-    ) {
-        Text(text, color = if (active) Color.Black else TextPrimary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-    }
+    ) { Text(text, color = if (active) Color.Black else TextPrimary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable
@@ -4066,9 +3709,7 @@ private fun FontTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
     val context = LocalContext.current
     var selectedCategory by remember { mutableStateOf("Все") }
     val sampleText = if (config.hideColon) "2145" else "21:45"
-    val filteredPresets = remember(selectedCategory) {
-        if (selectedCategory == "Все") WidgetRenderer.FONT_PRESETS else WidgetRenderer.FONT_PRESETS.filter { it.category == selectedCategory }
-    }
+    val filteredPresets = remember(selectedCategory) { if (selectedCategory == "Все") WidgetRenderer.FONT_PRESETS else WidgetRenderer.FONT_PRESETS.filter { it.category == selectedCategory } }
     val rows = remember(filteredPresets) { filteredPresets.chunked(3) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -4076,11 +3717,9 @@ private fun FontTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
             WidgetRenderer.FONT_CATEGORIES.forEach { category ->
                 val active = selectedCategory == category
                 val label = if (category == "Все") "Все · ${WidgetRenderer.FONT_PRESETS.size}" else category
-                Box(
-                    modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceCard)
-                        .border(1.dp, if (active) Color.White else Hairline, CircleShape)
-                        .clickable { selectedCategory = category }.padding(horizontal = 12.dp, vertical = 6.dp)
-                ) { Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1) }
+                Box(modifier = Modifier.clip(CircleShape).background(if (active) Color.White else SurfaceCard).border(1.dp, if (active) Color.White else Hairline, CircleShape).clickable { selectedCategory = category }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+                }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -4090,12 +3729,9 @@ private fun FontTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
                         val selected = config.presetNumber == preset.id
                         val fontFamily = remember(preset.id) { FontFamily(WidgetRenderer.loadTypeface(context, preset.id)) }
                         Column(
-                            modifier = Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(18.dp))
-                                .background(if (selected) Color.White else SurfaceCard)
-                                .border(1.dp, if (selected) Color.White else Hairline, RoundedCornerShape(18.dp))
+                            modifier = Modifier.weight(1f).height(78.dp).clip(RoundedCornerShape(18.dp)).background(if (selected) Color.White else SurfaceCard).border(1.dp, if (selected) Color.White else Hairline, RoundedCornerShape(18.dp))
                                 .clickable { onUpdate(config.copy(presetNumber = preset.id)) }.padding(horizontal = 6.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                 Text(sampleText, fontFamily = fontFamily, color = if (selected) Color.Black else TextPrimary, fontSize = if (preset.compactPreview) 15.sp else 23.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
@@ -4112,11 +3748,7 @@ private fun FontTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
 
 @Composable
 private fun StatusRow(label: String, ok: Boolean) {
-    Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SurfaceElevated).padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(SurfaceElevated).padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = TextPrimary, fontSize = 13.sp)
         Text(if (ok) "Активно" else "Требуется", color = if (ok) StatusGreen else StatusAmber, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
@@ -4124,22 +3756,14 @@ private fun StatusRow(label: String, ok: Boolean) {
 
 @Composable
 private fun MinimalSection(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(22.dp)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        content = content
-    )
+    Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(SurfaceCard).border(1.dp, Hairline, RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
 @Composable
 private fun MinimalSwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Normal)
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color.White, uncheckedThumbColor = TextSecondary, uncheckedTrackColor = SurfaceElevated, uncheckedBorderColor = Hairline)
-        )
+        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color.White, uncheckedThumbColor = TextSecondary, uncheckedTrackColor = SurfaceElevated, uncheckedBorderColor = Hairline))
     }
 }
 
@@ -4150,12 +3774,7 @@ private fun MinimalSlider(label: String, valueText: String, value: Float, range:
             Text(label, color = TextSecondary, fontSize = 13.sp)
             Text(valueText, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            valueRange = range,
-            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.14f))
-        )
+        Slider(value = value, onValueChange = onValueChange, valueRange = range, colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.14f)))
     }
 }
 
@@ -4180,25 +3799,17 @@ private fun StyleTab(config: WidgetConfig, hasClockPhoto: Boolean, onUpdate: (Wi
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("top" to "Сверху", "bottom" to "Снизу").forEach { (pos, label) ->
                     val active = config.datePosition == pos
-                    Box(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
-                            .background(if (active) Color.White else SurfaceElevated)
-                            .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp))
-                            .clickable { onUpdate(config.copy(datePosition = pos)) }.padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium) }
+                    Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp)).clickable { onUpdate(config.copy(datePosition = pos)) }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                    }
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("short" to "Кратко", "full" to "Полная", "numeric" to "Цифрами").forEach { (fmt, label) ->
                     val active = config.dateFormat == fmt
-                    Box(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
-                            .background(if (active) Color.White else SurfaceElevated)
-                            .border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp))
-                            .clickable { onUpdate(config.copy(dateFormat = fmt)) }.padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) { Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium) }
+                    Box(modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp)).background(if (active) Color.White else SurfaceElevated).border(1.dp, if (active) Color.White else Hairline, RoundedCornerShape(11.dp)).clickable { onUpdate(config.copy(dateFormat = fmt)) }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(label, color = if (active) Color.Black else TextSecondary, fontSize = 11.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium)
+                    }
                 }
             }
             MinimalSlider("Размер даты", "${(config.dateScale * 100).roundToInt()}%", config.dateScale, 0.65f..1.5f) { onUpdate(config.copy(dateScale = it)) }
@@ -4206,11 +3817,9 @@ private fun StyleTab(config: WidgetConfig, hasClockPhoto: Boolean, onUpdate: (Wi
     }
     if (hasClockPhoto) {
         MinimalSection {
-            Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(DangerTint.copy(alpha = 0.1f)).border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                    .clickable(onClick = onClearPhoto).padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) { Text("Убрать фон (прозрачные часы)", color = DangerTint, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
+            Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(DangerTint.copy(alpha = 0.1f)).border(1.dp, DangerTint.copy(alpha = 0.25f), RoundedCornerShape(12.dp)).clickable(onClick = onClearPhoto).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                Text("Убрать фон (прозрачные часы)", color = DangerTint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
         }
     }
 }
@@ -4221,9 +3830,7 @@ private fun ShapeTab(config: WidgetConfig, onUpdate: (WidgetConfig) -> Unit) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Пропорции и интервал", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(
-                text = "Сбросить",
-                color = TextSecondary,
-                fontSize = 12.sp,
+                "Сбросить", color = TextSecondary, fontSize = 12.sp,
                 modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(SurfaceElevated).clickable {
                     val defaultX = if (config.presetNumber == "glass") 0.85f else 1.0f
                     val defaultY = if (config.presetNumber == "glass") 1.35f else 1.0f
