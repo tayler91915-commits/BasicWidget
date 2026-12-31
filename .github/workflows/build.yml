@@ -91,6 +91,8 @@ jobs:
           copy_file "." "habits_widget_layout.xml*" "clean_app/src/main/res/layout/habits_widget_layout.xml"
           copy_file "." "steps_water_widget_info.xml*" "clean_app/src/main/res/xml/steps_water_widget_info.xml"
           copy_file "." "steps_water_widget_layout.xml*" "clean_app/src/main/res/layout/steps_water_widget_layout.xml"
+          copy_file "." "quick_actions_widget_info.xml*" "clean_app/src/main/res/xml/quick_actions_widget_info.xml"
+          copy_file "." "quick_actions_widget_layout.xml*" "clean_app/src/main/res/layout/quick_actions_widget_layout.xml"
 
           copy_file "." "BgRemover.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/BgRemover.kt"
           copy_file "." "WidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/WidgetRenderer.kt"
@@ -119,9 +121,11 @@ jobs:
           copy_file "." "HabitsWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/HabitsWidgetProvider.kt"
           copy_file "." "StepsWaterWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/StepsWaterWidgetRenderer.kt"
           copy_file "." "StepsWaterWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/StepsWaterWidgetProvider.kt"
+          copy_file "." "QuickActionsWidgetRenderer.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/QuickActionsWidgetRenderer.kt"
+          copy_file "." "QuickActionsWidgetProvider.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/QuickActionsWidgetProvider.kt"
           copy_file "." "MainActivity.kt*" "clean_app/src/main/java/com/galaxymode/basicwidget/MainActivity.kt"
 
-          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "StepsWaterWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
+          if [ ! -f clean_app/src/main/AndroidManifest.xml ] || ! grep -q "QuickActionsWidgetProvider" clean_app/src/main/AndroidManifest.xml; then
             cat << 'EOF' > clean_app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
@@ -139,6 +143,22 @@ jobs:
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
               <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.MAIN" />
+                      <category android:name="android.intent.category.LAUNCHER" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.VIEW" />
+                      <data android:scheme="https" />
+                  </intent>
+                  <intent>
+                      <action android:name="android.intent.action.DIAL" />
+                      <data android:scheme="tel" />
+                  </intent>
+              </queries>
+
               <application
                   android:icon="@mipmap/ic_launcher"
                   android:roundIcon="@mipmap/ic_launcher_round"
@@ -346,6 +366,18 @@ jobs:
                       </intent-filter>
                       <meta-data android:name="android.appwidget.provider" android:resource="@xml/steps_water_widget_info" />
                   </receiver>
+                  <receiver
+                      android:name=".QuickActionsWidgetProvider"
+                      android:label="Basic Widget — Команды"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.USER_PRESENT" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                      <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_actions_widget_info" />
+                  </receiver>
                   <service
                       android:name=".MusicNotificationListener"
                       android:label="Basic Widget — Музыка"
@@ -366,7 +398,7 @@ jobs:
               </application>
           </manifest>
           EOF
-            echo "UPDATED AndroidManifest.xml WITH 12 WIDGETS"
+            echo "UPDATED AndroidManifest.xml WITH 13 WIDGETS"
           fi
 
           # === Превью-карточки для меню выбора виджетов One UI ===
@@ -452,6 +484,17 @@ jobs:
                   android:startColor="#FF38BDF8"
                   android:endColor="#FF8B5CF6" />
               <corners android:radius="14dp" />
+          </shape>
+          EOF
+
+          cat << 'EOF' > clean_app/src/main/res/drawable/preview_quick_tile_bg.xml
+          <shape xmlns:android="http://schemas.android.com/apk/res/android"
+              android:shape="rectangle">
+              <solid android:color="#2E38BDF8" />
+              <stroke
+                  android:width="1dp"
+                  android:color="#55FFFFFF" />
+              <corners android:radius="12dp" />
           </shape>
           EOF
 
@@ -541,20 +584,8 @@ jobs:
                       android:paddingTop="4dp"
                       android:paddingRight="8dp"
                       android:paddingBottom="4dp">
-                      <TextView
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_weight="1"
-                          android:text="Тренировка"
-                          android:textColor="#73FFFFFF"
-                          android:textSize="12sp" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="09:00"
-                          android:textColor="#73CBD5E1"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Тренировка" android:textColor="#73FFFFFF" android:textSize="12sp" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="09:00" android:textColor="#73CBD5E1" android:textSize="12sp" android:textStyle="bold" />
                   </LinearLayout>
                   <LinearLayout
                       android:layout_width="match_parent"
@@ -567,21 +598,8 @@ jobs:
                       android:paddingTop="5dp"
                       android:paddingRight="8dp"
                       android:paddingBottom="5dp">
-                      <TextView
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_weight="1"
-                          android:text="●  Встреча"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="12:30"
-                          android:textColor="#FF34D399"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="●  Встреча" android:textColor="#FFFFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12:30" android:textColor="#FF34D399" android:textSize="12sp" android:textStyle="bold" />
                   </LinearLayout>
                   <LinearLayout
                       android:layout_width="match_parent"
@@ -591,20 +609,8 @@ jobs:
                       android:paddingTop="4dp"
                       android:paddingRight="8dp"
                       android:paddingBottom="4dp">
-                      <TextView
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_weight="1"
-                          android:text="Учёба"
-                          android:textColor="#E6FFFFFF"
-                          android:textSize="12sp" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="16:00"
-                          android:textColor="#CCCBD5E1"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Учёба" android:textColor="#E6FFFFFF" android:textSize="12sp" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="16:00" android:textColor="#CCCBD5E1" android:textSize="12sp" android:textStyle="bold" />
                   </LinearLayout>
               </LinearLayout>
           </FrameLayout>
@@ -625,35 +631,10 @@ jobs:
                   android:paddingTop="12dp"
                   android:paddingRight="16dp"
                   android:paddingBottom="12dp">
-                  <TextView
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
-                      android:layout_weight="1"
-                      android:ellipsize="end"
-                      android:maxLines="2"
-                      android:text="Пей воду"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="16sp"
-                      android:textStyle="bold" />
-                  <LinearLayout
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:layout_marginLeft="12dp"
-                      android:gravity="end"
-                      android:orientation="vertical">
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="14:00"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="19sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="↻ через 25 мин"
-                          android:textColor="#CCCBD5E1"
-                          android:textSize="11sp" />
+                  <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:maxLines="2" android:text="Пей воду" android:textColor="#FFFFFFFF" android:textSize="16sp" android:textStyle="bold" />
+                  <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="12dp" android:gravity="end" android:orientation="vertical">
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="14:00" android:textColor="#FFFFFFFF" android:textSize="19sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="↻ через 25 мин" android:textColor="#CCCBD5E1" android:textSize="11sp" />
                   </LinearLayout>
               </LinearLayout>
           </FrameLayout>
@@ -670,51 +651,13 @@ jobs:
                   android:background="@drawable/preview_oled_card_bg"
                   android:orientation="vertical"
                   android:padding="14dp">
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:orientation="horizontal"
-                      android:paddingBottom="6dp">
-                      <TextView
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_weight="1"
-                          android:text="Задачи"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="14sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="1/3"
-                          android:textColor="#FF34D399"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingBottom="6dp">
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Задачи" android:textColor="#FFFFFFFF" android:textSize="14sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1/3" android:textColor="#FF34D399" android:textSize="12sp" android:textStyle="bold" />
                   </LinearLayout>
-                  <TextView
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:paddingTop="3dp"
-                      android:paddingBottom="3dp"
-                      android:text="✓  Зарядка утром"
-                      android:textColor="#73FFFFFF"
-                      android:textSize="12sp" />
-                  <TextView
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:paddingTop="3dp"
-                      android:paddingBottom="3dp"
-                      android:text="○  Купить кофе"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="12sp" />
-                  <TextView
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:paddingTop="3dp"
-                      android:paddingBottom="3dp"
-                      android:text="○  Сделать проект"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="12sp" />
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="✓  Зарядка утром" android:textColor="#73FFFFFF" android:textSize="12sp" />
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="○  Купить кофе" android:textColor="#FFFFFFFF" android:textSize="12sp" />
+                  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="3dp" android:paddingBottom="3dp" android:text="○  Сделать проект" android:textColor="#FFFFFFFF" android:textSize="12sp" />
               </LinearLayout>
           </FrameLayout>
           EOF
@@ -731,26 +674,9 @@ jobs:
                   android:gravity="center"
                   android:orientation="vertical"
                   android:padding="12dp">
-                  <TextView
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="Отпуск"
-                      android:textColor="#E6FFFFFF"
-                      android:textSize="13sp"
-                      android:textStyle="bold" />
-                  <TextView
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="24"
-                      android:textColor="#FF38BDF8"
-                      android:textSize="38sp"
-                      android:textStyle="bold" />
-                  <TextView
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="дня осталось"
-                      android:textColor="#CCCBD5E1"
-                      android:textSize="11sp" />
+                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Отпуск" android:textColor="#E6FFFFFF" android:textSize="13sp" android:textStyle="bold" />
+                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="24" android:textColor="#FF38BDF8" android:textSize="38sp" android:textStyle="bold" />
+                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="дня осталось" android:textColor="#CCCBD5E1" android:textSize="11sp" />
               </LinearLayout>
           </FrameLayout>
           EOF
@@ -766,39 +692,12 @@ jobs:
                   android:background="@drawable/preview_oled_card_bg"
                   android:orientation="vertical"
                   android:padding="12dp">
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:gravity="center_vertical"
-                      android:orientation="horizontal"
-                      android:paddingBottom="6dp">
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="‹"
-                          android:textColor="#99FFFFFF"
-                          android:textSize="16sp" />
-                      <TextView
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_weight="1"
-                          android:gravity="center"
-                          android:text="Декабрь 2026"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="13sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="›"
-                          android:textColor="#99FFFFFF"
-                          android:textSize="16sp" />
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingBottom="6dp">
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="‹" android:textColor="#99FFFFFF" android:textSize="16sp" />
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Декабрь 2026" android:textColor="#FFFFFFFF" android:textSize="13sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="›" android:textColor="#99FFFFFF" android:textSize="16sp" />
                   </LinearLayout>
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:orientation="horizontal"
-                      android:paddingBottom="4dp">
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingBottom="4dp">
                       <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Пн" android:textColor="#99FFFFFF" android:textSize="10sp" android:textStyle="bold" />
                       <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Вт" android:textColor="#99FFFFFF" android:textSize="10sp" android:textStyle="bold" />
                       <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="Ср" android:textColor="#99FFFFFF" android:textSize="10sp" android:textStyle="bold" />
@@ -841,51 +740,13 @@ jobs:
                   android:gravity="center"
                   android:orientation="horizontal"
                   android:padding="12dp">
-                  <LinearLayout
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
-                      android:layout_weight="1"
-                      android:gravity="center"
-                      android:orientation="vertical">
-                      <TextView
-                          android:layout_width="46dp"
-                          android:layout_height="46dp"
-                          android:background="@drawable/preview_ring_green"
-                          android:gravity="center"
-                          android:text="84%"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:layout_marginTop="5dp"
-                          android:text="Телефон"
-                          android:textColor="#CCCBD5E1"
-                          android:textSize="11sp" />
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                      <TextView android:layout_width="46dp" android:layout_height="46dp" android:background="@drawable/preview_ring_green" android:gravity="center" android:text="84%" android:textColor="#FFFFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Телефон" android:textColor="#CCCBD5E1" android:textSize="11sp" />
                   </LinearLayout>
-                  <LinearLayout
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
-                      android:layout_weight="1"
-                      android:gravity="center"
-                      android:orientation="vertical">
-                      <TextView
-                          android:layout_width="46dp"
-                          android:layout_height="46dp"
-                          android:background="@drawable/preview_ring_blue"
-                          android:gravity="center"
-                          android:text="70%"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:layout_marginTop="5dp"
-                          android:text="Buds"
-                          android:textColor="#CCCBD5E1"
-                          android:textSize="11sp" />
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                      <TextView android:layout_width="46dp" android:layout_height="46dp" android:background="@drawable/preview_ring_blue" android:gravity="center" android:text="70%" android:textColor="#FFFFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Buds" android:textColor="#CCCBD5E1" android:textSize="11sp" />
                   </LinearLayout>
               </LinearLayout>
           </FrameLayout>
@@ -903,34 +764,10 @@ jobs:
                   android:gravity="center_vertical"
                   android:orientation="horizontal"
                   android:padding="12dp">
-                  <FrameLayout
-                      android:layout_width="56dp"
-                      android:layout_height="56dp"
-                      android:background="@drawable/preview_music_cover_bg" />
-                  <LinearLayout
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
-                      android:layout_marginLeft="12dp"
-                      android:layout_weight="1"
-                      android:orientation="vertical">
-                      <TextView
-                          android:layout_width="match_parent"
-                          android:layout_height="wrap_content"
-                          android:ellipsize="end"
-                          android:maxLines="1"
-                          android:text="Galaxy Mode"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="14sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="match_parent"
-                          android:layout_height="wrap_content"
-                          android:layout_marginTop="2dp"
-                          android:ellipsize="end"
-                          android:maxLines="1"
-                          android:text="Мини-плеер в стекле"
-                          android:textColor="#99CBD5E1"
-                          android:textSize="11sp" />
+                  <FrameLayout android:layout_width="56dp" android:layout_height="56dp" android:background="@drawable/preview_music_cover_bg" />
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginLeft="12dp" android:layout_weight="1" android:orientation="vertical">
+                      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Galaxy Mode" android:textColor="#FFFFFFFF" android:textSize="14sp" android:textStyle="bold" />
+                      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" android:text="Мини-плеер в стекле" android:textColor="#99CBD5E1" android:textSize="11sp" />
                   </LinearLayout>
               </LinearLayout>
           </FrameLayout>
@@ -948,44 +785,14 @@ jobs:
                   android:gravity="center_vertical"
                   android:orientation="vertical"
                   android:padding="12dp">
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:gravity="center_vertical"
-                      android:orientation="horizontal">
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="+18°"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="30sp"
-                          android:textStyle="bold" />
-                      <LinearLayout
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_marginLeft="10dp"
-                          android:layout_weight="1"
-                          android:orientation="vertical">
-                          <TextView
-                              android:layout_width="wrap_content"
-                              android:layout_height="wrap_content"
-                              android:text="Москва"
-                              android:textColor="#FFFFFFFF"
-                              android:textSize="13sp"
-                              android:textStyle="bold" />
-                          <TextView
-                              android:layout_width="wrap_content"
-                              android:layout_height="wrap_content"
-                              android:text="Ясно · ощущ. +17°"
-                              android:textColor="#99CBD5E1"
-                              android:textSize="10sp" />
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+18°" android:textColor="#FFFFFFFF" android:textSize="30sp" android:textStyle="bold" />
+                      <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:layout_weight="1" android:orientation="vertical">
+                          <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Москва" android:textColor="#FFFFFFFF" android:textSize="13sp" android:textStyle="bold" />
+                          <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ясно · ощущ. +17°" android:textColor="#99CBD5E1" android:textSize="10sp" />
                       </LinearLayout>
                   </LinearLayout>
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="8dp"
-                      android:orientation="horizontal">
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
                       <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="15:00  +19°" android:textColor="#CCCBD5E1" android:textSize="10sp" />
                       <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="18:00  +17°" android:textColor="#CCCBD5E1" android:textSize="10sp" />
                       <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="21:00  +14°" android:textColor="#CCCBD5E1" android:textSize="10sp" />
@@ -1005,51 +812,19 @@ jobs:
                   android:background="@drawable/preview_oled_card_bg"
                   android:orientation="vertical"
                   android:padding="14dp">
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:orientation="horizontal"
-                      android:paddingBottom="6dp">
-                      <TextView
-                          android:layout_width="0dp"
-                          android:layout_height="wrap_content"
-                          android:layout_weight="1"
-                          android:text="Привычки"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="14sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:text="2/3"
-                          android:textColor="#FF34D399"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingBottom="6dp">
+                      <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Привычки" android:textColor="#FFFFFFFF" android:textSize="14sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="2/3" android:textColor="#FF34D399" android:textSize="12sp" android:textStyle="bold" />
                   </LinearLayout>
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:orientation="horizontal"
-                      android:paddingTop="3dp"
-                      android:paddingBottom="3dp">
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
                       <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="✓  Зарядка" android:textColor="#FFFFFFFF" android:textSize="12sp" />
                       <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="12 дн." android:textColor="#FFFBBF24" android:textSize="11sp" android:textStyle="bold" />
                   </LinearLayout>
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:orientation="horizontal"
-                      android:paddingTop="3dp"
-                      android:paddingBottom="3dp">
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
                       <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="✓  Чтение" android:textColor="#FFFFFFFF" android:textSize="12sp" />
                       <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="5 дн." android:textColor="#FFFBBF24" android:textSize="11sp" android:textStyle="bold" />
                   </LinearLayout>
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="wrap_content"
-                      android:orientation="horizontal"
-                      android:paddingTop="3dp"
-                      android:paddingBottom="3dp">
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
                       <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="○  Вода 2 л" android:textColor="#CCCBD5E1" android:textSize="12sp" />
                       <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#73FFFFFF" android:textSize="11sp" />
                   </LinearLayout>
@@ -1069,58 +844,51 @@ jobs:
                   android:gravity="center"
                   android:orientation="horizontal"
                   android:padding="12dp">
-                  <LinearLayout
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
-                      android:layout_weight="1"
-                      android:gravity="center"
-                      android:orientation="vertical">
-                      <TextView
-                          android:layout_width="46dp"
-                          android:layout_height="46dp"
-                          android:background="@drawable/preview_ring_green"
-                          android:gravity="center"
-                          android:text="6.4k"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:layout_marginTop="5dp"
-                          android:text="Шаги"
-                          android:textColor="#CCCBD5E1"
-                          android:textSize="11sp" />
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                      <TextView android:layout_width="46dp" android:layout_height="46dp" android:background="@drawable/preview_ring_green" android:gravity="center" android:text="6.4k" android:textColor="#FFFFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="Шаги" android:textColor="#CCCBD5E1" android:textSize="11sp" />
                   </LinearLayout>
-                  <LinearLayout
-                      android:layout_width="0dp"
-                      android:layout_height="wrap_content"
-                      android:layout_weight="1"
-                      android:gravity="center"
-                      android:orientation="vertical">
-                      <TextView
-                          android:layout_width="46dp"
-                          android:layout_height="46dp"
-                          android:background="@drawable/preview_ring_blue"
-                          android:gravity="center"
-                          android:text="1.5л"
-                          android:textColor="#FFFFFFFF"
-                          android:textSize="12sp"
-                          android:textStyle="bold" />
-                      <TextView
-                          android:layout_width="wrap_content"
-                          android:layout_height="wrap_content"
-                          android:layout_marginTop="5dp"
-                          android:text="+250 мл"
-                          android:textColor="#FF38BDF8"
-                          android:textSize="11sp"
-                          android:textStyle="bold" />
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                      <TextView android:layout_width="46dp" android:layout_height="46dp" android:background="@drawable/preview_ring_blue" android:gravity="center" android:text="1.5л" android:textColor="#FFFFFFFF" android:textSize="12sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:text="+250 мл" android:textColor="#FF38BDF8" android:textSize="11sp" android:textStyle="bold" />
                   </LinearLayout>
               </LinearLayout>
           </FrameLayout>
           EOF
 
-          # === Конфиги всех 12 виджетов с previewLayout ===
+          cat << 'EOF' > clean_app/src/main/res/layout/preview_quick_actions_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:padding="4dp">
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@drawable/preview_oled_card_bg"
+                  android:gravity="center"
+                  android:orientation="horizontal"
+                  android:padding="10dp">
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                      <TextView android:layout_width="38dp" android:layout_height="38dp" android:background="@drawable/preview_quick_tile_bg" android:gravity="center" android:text="TG" android:textColor="#FFFFFFFF" android:textSize="11sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Чат" android:textColor="#CCCBD5E1" android:textSize="10sp" />
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                      <TextView android:layout_width="38dp" android:layout_height="38dp" android:background="@drawable/preview_quick_tile_bg" android:gravity="center" android:text="APP" android:textColor="#FFFFFFFF" android:textSize="10sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Камера" android:textColor="#CCCBD5E1" android:textSize="10sp" />
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                      <TextView android:layout_width="38dp" android:layout_height="38dp" android:background="@drawable/preview_quick_tile_bg" android:gravity="center" android:text="TEL" android:textColor="#FFFFFFFF" android:textSize="10sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Звонок" android:textColor="#CCCBD5E1" android:textSize="10sp" />
+                  </LinearLayout>
+                  <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                      <TextView android:layout_width="38dp" android:layout_height="38dp" android:background="@drawable/preview_quick_tile_bg" android:gravity="center" android:text="WEB" android:textColor="#FFFFFFFF" android:textSize="10sp" android:textStyle="bold" />
+                      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Сайт" android:textColor="#CCCBD5E1" android:textSize="10sp" />
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # === Конфиги всех 13 виджетов с previewLayout ===
           if [ ! -f clean_app/src/main/res/xml/basic_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/basic_widget_info.xml; then
             cat << 'EOF' > clean_app/src/main/res/xml/basic_widget_info.xml
           <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1343,6 +1111,21 @@ jobs:
           EOF
           fi
 
+          if [ ! -f clean_app/src/main/res/xml/quick_actions_widget_info.xml ] || ! grep -q "previewLayout" clean_app/src/main/res/xml/quick_actions_widget_info.xml; then
+            cat << 'EOF' > clean_app/src/main/res/xml/quick_actions_widget_info.xml
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="72dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="0"
+              android:initialLayout="@layout/quick_actions_widget_layout"
+              android:previewLayout="@layout/preview_quick_actions_layout"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen" />
+          EOF
+          fi
+
           # Стеклянный фон для стартового и резервного отображения виджетов
           cat << 'EOF' > clean_app/src/main/res/drawable/reminder_fallback_bg.xml
           <shape xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1440,51 +1223,15 @@ jobs:
                   android:orientation="vertical"
                   android:padding="14dp">
 
-                  <TextView
-                      android:id="@+id/checklist_fallback_title"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="Задачи"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="16sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/checklist_fallback_sub"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="4dp"
-                      android:text="Нажмите, чтобы добавить"
-                      android:textColor="#CCCBD5E1"
-                      android:textSize="12sp" />
+                  <TextView android:id="@+id/checklist_fallback_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Задачи" android:textColor="#FFFFFFFF" android:textSize="16sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/checklist_fallback_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Нажмите, чтобы добавить" android:textColor="#CCCBD5E1" android:textSize="12sp" />
               </LinearLayout>
 
-              <ImageView
-                  android:id="@+id/checklist_widget_image"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:scaleType="fitXY"
-                  android:visibility="gone" />
+              <ImageView android:id="@+id/checklist_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" />
 
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:orientation="vertical"
-                  android:padding="4dp">
-
-                  <FrameLayout
-                      android:id="@+id/checklist_header_hit"
-                      android:layout_width="match_parent"
-                      android:layout_height="34dp"
-                      android:background="@android:color/transparent" />
-
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="0dp"
-                      android:layout_weight="1"
-                      android:orientation="vertical"
-                      android:paddingBottom="6dp">
-
+              <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="4dp">
+                  <FrameLayout android:id="@+id/checklist_header_hit" android:layout_width="match_parent" android:layout_height="34dp" android:background="@android:color/transparent" />
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingBottom="6dp">
                       <FrameLayout android:id="@+id/checklist_slot_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
                       <FrameLayout android:id="@+id/checklist_slot_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
                       <FrameLayout android:id="@+id/checklist_slot_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
@@ -1519,41 +1266,12 @@ jobs:
                   android:orientation="vertical"
                   android:padding="12dp">
 
-                  <TextView
-                      android:id="@+id/countdown_fallback_title"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:ellipsize="end"
-                      android:maxLines="1"
-                      android:text="Важный день"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="13sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/countdown_fallback_number"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="30"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="34sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/countdown_fallback_sub"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="дней осталось"
-                      android:textColor="#FFCBD5E1"
-                      android:textSize="11sp" />
+                  <TextView android:id="@+id/countdown_fallback_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Важный день" android:textColor="#FFFFFFFF" android:textSize="13sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/countdown_fallback_number" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="30" android:textColor="#FFFFFFFF" android:textSize="34sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/countdown_fallback_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="дней осталось" android:textColor="#FFCBD5E1" android:textSize="11sp" />
               </LinearLayout>
 
-              <ImageView
-                  android:id="@+id/countdown_widget_image"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:scaleType="fitXY"
-                  android:visibility="gone" />
+              <ImageView android:id="@+id/countdown_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" />
           </FrameLayout>
           EOF
 
@@ -1574,69 +1292,19 @@ jobs:
                   android:orientation="vertical"
                   android:padding="14dp">
 
-                  <TextView
-                      android:id="@+id/calendar_fallback_title"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="Календарь"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="16sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/calendar_fallback_sub"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="4dp"
-                      android:text="Нажмите, чтобы открыть"
-                      android:textColor="#CCCBD5E1"
-                      android:textSize="12sp" />
+                  <TextView android:id="@+id/calendar_fallback_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Календарь" android:textColor="#FFFFFFFF" android:textSize="16sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/calendar_fallback_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Нажмите, чтобы открыть" android:textColor="#CCCBD5E1" android:textSize="12sp" />
               </LinearLayout>
 
-              <ImageView
-                  android:id="@+id/calendar_widget_image"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:scaleType="fitXY"
-                  android:visibility="gone" />
+              <ImageView android:id="@+id/calendar_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" />
 
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:orientation="vertical"
-                  android:padding="4dp">
-
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="36dp"
-                      android:orientation="horizontal">
-
-                      <FrameLayout
-                          android:id="@+id/calendar_prev_hit"
-                          android:layout_width="44dp"
-                          android:layout_height="match_parent"
-                          android:background="@android:color/transparent" />
-
-                      <FrameLayout
-                          android:id="@+id/calendar_title_hit"
-                          android:layout_width="0dp"
-                          android:layout_height="match_parent"
-                          android:layout_weight="1"
-                          android:background="@android:color/transparent" />
-
-                      <FrameLayout
-                          android:id="@+id/calendar_next_hit"
-                          android:layout_width="44dp"
-                          android:layout_height="match_parent"
-                          android:background="@android:color/transparent" />
+              <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="4dp">
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal">
+                      <FrameLayout android:id="@+id/calendar_prev_hit" android:layout_width="44dp" android:layout_height="match_parent" android:background="@android:color/transparent" />
+                      <FrameLayout android:id="@+id/calendar_title_hit" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" />
+                      <FrameLayout android:id="@+id/calendar_next_hit" android:layout_width="44dp" android:layout_height="match_parent" android:background="@android:color/transparent" />
                   </LinearLayout>
-
-                  <FrameLayout
-                      android:id="@+id/calendar_body_hit"
-                      android:layout_width="match_parent"
-                      android:layout_height="0dp"
-                      android:layout_weight="1"
-                      android:background="@android:color/transparent" />
+                  <FrameLayout android:id="@+id/calendar_body_hit" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" />
               </LinearLayout>
           </FrameLayout>
           EOF
@@ -1658,31 +1326,11 @@ jobs:
                   android:orientation="vertical"
                   android:padding="14dp">
 
-                  <TextView
-                      android:id="@+id/battery_fallback_title"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="Заряд устройств"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="15sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/battery_fallback_sub"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="4dp"
-                      android:text="Нажмите для настройки"
-                      android:textColor="#CCCBD5E1"
-                      android:textSize="11sp" />
+                  <TextView android:id="@+id/battery_fallback_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Заряд устройств" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/battery_fallback_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Нажмите для настройки" android:textColor="#CCCBD5E1" android:textSize="11sp" />
               </LinearLayout>
 
-              <ImageView
-                  android:id="@+id/battery_widget_image"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:scaleType="fitXY"
-                  android:visibility="gone" />
+              <ImageView android:id="@+id/battery_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" />
           </FrameLayout>
           EOF
 
@@ -1703,88 +1351,20 @@ jobs:
                   android:orientation="vertical"
                   android:padding="14dp">
 
-                  <TextView
-                      android:id="@+id/music_fallback_title"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:ellipsize="end"
-                      android:maxLines="1"
-                      android:text="Нет активной музыки"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="15sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/music_fallback_artist"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="4dp"
-                      android:ellipsize="end"
-                      android:maxLines="1"
-                      android:text="Нажмите для настройки плеера"
-                      android:textColor="#CCCBD5E1"
-                      android:textSize="11sp" />
+                  <TextView android:id="@+id/music_fallback_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="Нет активной музыки" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/music_fallback_artist" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:ellipsize="end" android:maxLines="1" android:text="Нажмите для настройки плеера" android:textColor="#CCCBD5E1" android:textSize="11sp" />
               </LinearLayout>
 
-              <ImageView
-                  android:id="@+id/music_widget_image"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:scaleType="fitXY"
-                  android:visibility="gone" />
+              <ImageView android:id="@+id/music_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" />
 
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:orientation="horizontal"
-                  android:padding="4dp">
-
-                  <FrameLayout
-                      android:id="@+id/music_cover_hit"
-                      android:layout_width="0dp"
-                      android:layout_height="match_parent"
-                      android:layout_weight="0.36"
-                      android:background="@android:color/transparent" />
-
-                  <LinearLayout
-                      android:layout_width="0dp"
-                      android:layout_height="match_parent"
-                      android:layout_weight="0.64"
-                      android:orientation="vertical">
-
-                      <FrameLayout
-                          android:id="@+id/music_info_hit"
-                          android:layout_width="match_parent"
-                          android:layout_height="0dp"
-                          android:layout_weight="1"
-                          android:background="@android:color/transparent" />
-
-                      <LinearLayout
-                          android:layout_width="match_parent"
-                          android:layout_height="0dp"
-                          android:layout_weight="1"
-                          android:orientation="horizontal">
-
-                          <FrameLayout
-                              android:id="@+id/music_prev_hit"
-                              android:layout_width="0dp"
-                              android:layout_height="match_parent"
-                              android:layout_weight="1"
-                              android:background="@android:color/transparent" />
-
-                          <FrameLayout
-                              android:id="@+id/music_play_hit"
-                              android:layout_width="0dp"
-                              android:layout_height="match_parent"
-                              android:layout_weight="1.15"
-                              android:background="@android:color/transparent" />
-
-                          <FrameLayout
-                              android:id="@+id/music_next_hit"
-                              android:layout_width="0dp"
-                              android:layout_height="match_parent"
-                              android:layout_weight="1"
-                              android:background="@android:color/transparent" />
+              <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:padding="4dp">
+                  <FrameLayout android:id="@+id/music_cover_hit" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.36" android:background="@android:color/transparent" />
+                  <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.64" android:orientation="vertical">
+                      <FrameLayout android:id="@+id/music_info_hit" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" />
+                      <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                          <FrameLayout android:id="@+id/music_prev_hit" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" />
+                          <FrameLayout android:id="@+id/music_play_hit" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.15" android:background="@android:color/transparent" />
+                          <FrameLayout android:id="@+id/music_next_hit" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" />
                       </LinearLayout>
                   </LinearLayout>
               </LinearLayout>
@@ -1808,35 +1388,15 @@ jobs:
                   android:orientation="vertical"
                   android:padding="14dp">
 
-                  <TextView
-                      android:id="@+id/weather_fallback_title"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="Погода"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="16sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/weather_fallback_sub"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="4dp"
-                      android:text="Нажмите для обновления"
-                      android:textColor="#CCCBD5E1"
-                      android:textSize="11sp" />
+                  <TextView android:id="@+id/weather_fallback_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Погода" android:textColor="#FFFFFFFF" android:textSize="16sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/weather_fallback_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Нажмите для обновления" android:textColor="#CCCBD5E1" android:textSize="11sp" />
               </LinearLayout>
 
-              <ImageView
-                  android:id="@+id/weather_widget_image"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:scaleType="fitXY"
-                  android:visibility="gone" />
+              <ImageView android:id="@+id/weather_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" />
           </FrameLayout>
           EOF
 
-          # Разметка виджета Привычек (шапка 34dp + 6 интерактивных строк)
+          # Разметка виджета Привычек
           cat << 'EOF' > clean_app/src/main/res/layout/habits_widget_layout.xml
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/habits_widget_root"
@@ -1853,51 +1413,15 @@ jobs:
                   android:orientation="vertical"
                   android:padding="14dp">
 
-                  <TextView
-                      android:id="@+id/habits_fallback_title"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="Привычки"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="16sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/habits_fallback_sub"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="4dp"
-                      android:text="Нажмите, чтобы добавить"
-                      android:textColor="#CCCBD5E1"
-                      android:textSize="12sp" />
+                  <TextView android:id="@+id/habits_fallback_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Привычки" android:textColor="#FFFFFFFF" android:textSize="16sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/habits_fallback_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Нажмите, чтобы добавить" android:textColor="#CCCBD5E1" android:textSize="12sp" />
               </LinearLayout>
 
-              <ImageView
-                  android:id="@+id/habits_widget_image"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:scaleType="fitXY"
-                  android:visibility="gone" />
+              <ImageView android:id="@+id/habits_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" />
 
-              <LinearLayout
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:orientation="vertical"
-                  android:padding="4dp">
-
-                  <FrameLayout
-                      android:id="@+id/habits_header_hit"
-                      android:layout_width="match_parent"
-                      android:layout_height="34dp"
-                      android:background="@android:color/transparent" />
-
-                  <LinearLayout
-                      android:layout_width="match_parent"
-                      android:layout_height="0dp"
-                      android:layout_weight="1"
-                      android:orientation="vertical"
-                      android:paddingBottom="6dp">
-
+              <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="4dp">
+                  <FrameLayout android:id="@+id/habits_header_hit" android:layout_width="match_parent" android:layout_height="34dp" android:background="@android:color/transparent" />
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingBottom="6dp">
                       <FrameLayout android:id="@+id/habits_slot_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
                       <FrameLayout android:id="@+id/habits_slot_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
                       <FrameLayout android:id="@+id/habits_slot_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
@@ -1909,7 +1433,7 @@ jobs:
           </FrameLayout>
           EOF
 
-          # Разметка виджета Шаги и Вода (нижняя панель 36dp с точными весами 0.42 / 0.58 для кнопок воды)
+          # Разметка виджета Шаги и Вода
           cat << 'EOF' > clean_app/src/main/res/layout/steps_water_widget_layout.xml
           <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/steps_water_widget_root"
@@ -1926,79 +1450,55 @@ jobs:
                   android:orientation="vertical"
                   android:padding="14dp">
 
-                  <TextView
-                      android:id="@+id/steps_water_fallback_title"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:text="Шаги и Вода"
-                      android:textColor="#FFFFFFFF"
-                      android:textSize="15sp"
-                      android:textStyle="bold" />
-
-                  <TextView
-                      android:id="@+id/steps_water_fallback_sub"
-                      android:layout_width="wrap_content"
-                      android:layout_height="wrap_content"
-                      android:layout_marginTop="4dp"
-                      android:text="Нажмите для настройки"
-                      android:textColor="#CCCBD5E1"
-                      android:textSize="11sp" />
+                  <TextView android:id="@+id/steps_water_fallback_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Шаги и Вода" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/steps_water_fallback_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Нажмите для настройки" android:textColor="#CCCBD5E1" android:textSize="11sp" />
               </LinearLayout>
 
-              <ImageView
-                  android:id="@+id/steps_water_widget_image"
-                  android:layout_width="match_parent"
-                  android:layout_height="match_parent"
-                  android:scaleType="fitXY"
-                  android:visibility="gone" />
+              <ImageView android:id="@+id/steps_water_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" />
+
+              <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="4dp">
+                  <FrameLayout android:id="@+id/steps_water_top_hit" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:background="@android:color/transparent" />
+                  <LinearLayout android:id="@+id/steps_water_controls_bar" android:layout_width="match_parent" android:layout_height="36dp" android:orientation="horizontal">
+                      <FrameLayout android:id="@+id/steps_water_steps_sync_hit" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" />
+                      <LinearLayout android:id="@+id/steps_water_water_controls" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="horizontal">
+                          <FrameLayout android:id="@+id/steps_water_minus_hit" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.42" android:background="@android:color/transparent" />
+                          <FrameLayout android:id="@+id/steps_water_plus_hit" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.58" android:background="@android:color/transparent" />
+                      </LinearLayout>
+                  </LinearLayout>
+              </LinearLayout>
+          </FrameLayout>
+          EOF
+
+          # Разметка виджета Быстрые команды (шапка 28dp + 4 равных слота)
+          cat << 'EOF' > clean_app/src/main/res/layout/quick_actions_widget_layout.xml
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/quick_actions_widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent">
 
               <LinearLayout
+                  android:id="@+id/quick_actions_widget_fallback"
                   android:layout_width="match_parent"
                   android:layout_height="match_parent"
+                  android:layout_margin="4dp"
+                  android:background="@drawable/reminder_fallback_bg"
+                  android:gravity="center"
                   android:orientation="vertical"
-                  android:padding="4dp">
+                  android:padding="14dp">
 
-                  <FrameLayout
-                      android:id="@+id/steps_water_top_hit"
-                      android:layout_width="match_parent"
-                      android:layout_height="0dp"
-                      android:layout_weight="1"
-                      android:background="@android:color/transparent" />
+                  <TextView android:id="@+id/quick_actions_fallback_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Быстрые команды" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+                  <TextView android:id="@+id/quick_actions_fallback_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Нажмите, чтобы добавить" android:textColor="#CCCBD5E1" android:textSize="11sp" />
+              </LinearLayout>
 
-                  <LinearLayout
-                      android:id="@+id/steps_water_controls_bar"
-                      android:layout_width="match_parent"
-                      android:layout_height="36dp"
-                      android:orientation="horizontal">
+              <ImageView android:id="@+id/quick_actions_widget_image" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:visibility="gone" />
 
-                      <FrameLayout
-                          android:id="@+id/steps_water_steps_sync_hit"
-                          android:layout_width="0dp"
-                          android:layout_height="match_parent"
-                          android:layout_weight="1"
-                          android:background="@android:color/transparent" />
-
-                      <LinearLayout
-                          android:id="@+id/steps_water_water_controls"
-                          android:layout_width="0dp"
-                          android:layout_height="match_parent"
-                          android:layout_weight="1"
-                          android:orientation="horizontal">
-
-                          <FrameLayout
-                              android:id="@+id/steps_water_minus_hit"
-                              android:layout_width="0dp"
-                              android:layout_height="match_parent"
-                              android:layout_weight="0.42"
-                              android:background="@android:color/transparent" />
-
-                          <FrameLayout
-                              android:id="@+id/steps_water_plus_hit"
-                              android:layout_width="0dp"
-                              android:layout_height="match_parent"
-                              android:layout_weight="0.58"
-                              android:background="@android:color/transparent" />
-                      </LinearLayout>
+              <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="4dp">
+                  <FrameLayout android:id="@+id/quick_action_header_hit" android:layout_width="match_parent" android:layout_height="28dp" android:background="@android:color/transparent" android:visibility="gone" />
+                  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                      <FrameLayout android:id="@+id/quick_action_slot_0" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/quick_action_slot_1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/quick_action_slot_2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
+                      <FrameLayout android:id="@+id/quick_action_slot_3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:visibility="gone" />
                   </LinearLayout>
               </LinearLayout>
           </FrameLayout>
